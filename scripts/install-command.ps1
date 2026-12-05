@@ -15,13 +15,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$Launcher" %*
 "@
 Set-Content -Path (Join-Path $Bin "vyasa.cmd") -Value $cmd -Encoding Ascii
 
+# First in your user PATH, so another program called "vyasa" (an old pip install, say) can't answer instead.
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-$parts = @(if ($userPath) { $userPath -split ";" | Where-Object { $_ } })
-if ($parts -notcontains $Bin) {
-    [Environment]::SetEnvironmentVariable("Path", (@($parts) + $Bin) -join ";", "User")
-    Write-Host "Added $Bin to your user PATH."
+$parts = @(if ($userPath) { $userPath -split ";" | Where-Object { $_ -and $_ -ne $Bin } })
+[Environment]::SetEnvironmentVariable("Path", (@($Bin) + $parts) -join ";", "User")
+Write-Host "Put $Bin first in your user PATH."
+$env:Path = "$Bin;" + (($env:Path -split ";" | Where-Object { $_ -and $_ -ne $Bin }) -join ";")     # this window too
+
+# Warn about other "vyasa" commands. Windows checks the system PATH before your user PATH, so one there still wins.
+$others = @(Get-Command vyasa -All -ErrorAction SilentlyContinue | Where-Object { $_.Source -and $_.Source -notlike "$Bin*" })
+foreach ($o in $others) {
+    Write-Host "Another 'vyasa' was found: $($o.Source)" -ForegroundColor Yellow
 }
-if (($env:Path -split ";") -notcontains $Bin) { $env:Path = "$env:Path;$Bin" }     # this window too
+if ($others.Count -gt 0) {
+    Write-Host "If typing vyasa runs the wrong program, remove those (pip uninstall vyasa in that Python," -ForegroundColor Yellow
+    Write-Host "or delete the old vyasa.exe). Your project's own .venv\Scripts\vyasa.exe is fine: it runs the same launcher." -ForegroundColor Yellow
+}
 
 Write-Host "Done. Type  vyasa  to start (vyasa help for more)." -ForegroundColor Green
 Write-Host "Windows that were already open need to be closed and reopened first."
