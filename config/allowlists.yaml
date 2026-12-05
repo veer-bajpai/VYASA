@@ -1,0 +1,26 @@
+# Safety allowlists. Anything not listed here is treated as risky or blocked.
+
+# File tools may only touch paths inside these folders.
+folders:
+  - "~/Downloads"
+  - "~/Documents"
+  - "~/Desktop"
+  - "~/Github projects"
+
+# Never touched, even if inside an allowed folder.
+blocked_paths:
+  - "C:/Windows"
+  - "C:/Program Files"
+  - "C:/Program Files (x86)"
+
+# Commands Vyasa may run (run_command), after you confirm each one, in one of the folders above. First word must
+# match. There is no shell: no pipes, redirects or chaining, and options that run arbitrary code are refused.
+shell_commands:
+  - git
+  - python
+  - pip
+  - npm
+  - pytest
+
+# Any action touching more files than this is raised to tier 2 (needs confirm).
+bulk_file_limit: 10

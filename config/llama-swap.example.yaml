@@ -1,0 +1,35 @@
+# Example llama-swap config for Vyasa, tuned for a CPU-only PC with about 8 GB of RAM.
+# Copy the parts you need into your own llama-swap config.
+# Download the GGUF files into C:/models (or change the paths):
+#   Qwen2.5-3B-Instruct   Q4_K_M  (~2.0 GB)  conversation and planning
+#   Qwen2.5-0.5B-Instruct Q4_K_M  (~0.4 GB)  picks the tool for a command
+#
+# Speed notes (CPU):
+#   -t     use your number of PHYSICAL cores (Task Manager, Performance, CPU, "Cores"), not threads.
+#          More threads than cores makes llama.cpp slower, not faster.
+#   -c     context length. Vyasa's chat needs ~3000 tokens; the router needs ~1000 now that it only sees the
+#          ~10 tools that fit each command. Smaller context = less RAM and faster start.
+#   --cache-reuse 256   reuse the cached start of the prompt (Vyasa's persona and examples) between requests.
+#   --mlock is NOT used: on 8 GB it can push Windows itself into swap.
+
+models:
+  "qwen-3b":
+    cmd: >
+      llama-server --port ${PORT}
+      -m C:/models/qwen2.5-3b-instruct-q4_k_m.gguf
+      -c 3072 -t 4 --jinja --cache-reuse 256
+  "qwen-0.5b":
+    cmd: >
+      llama-server --port ${PORT}
+      -m C:/models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+      -c 1536 -t 2 --jinja --cache-reuse 256
+
+# Keep both models loaded together so the router never waits for a swap (~2.6 GB together).
+# (The "groups" feature needs a recent llama-swap; check its README for your version.)
+groups:
+  "vyasa":
+    swap: false
+    exclusive: true
+    members:
+      - "qwen-3b"
+      - "qwen-0.5b"

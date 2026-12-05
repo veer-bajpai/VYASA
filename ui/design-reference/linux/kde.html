@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Vyasa · KDE Plasma style</title>
+<!-- Design reference: the app as a KDE Plasma (Breeze Dark) application. Static sample data. -->
+<style>
+  * { box-sizing:border-box; } body { margin:0; width:1440px; height:900px; overflow:hidden; font:13.5px/1.45 "Fira Sans", "Noto Sans", sans-serif; color:#fcfcfc;
+    background:linear-gradient(160deg, #1d3557 0%, #1b2a41 40%, #0f1a2b 100%); }
+  .win { position:absolute; left:60px; top:30px; width:1320px; height:790px; background:#202326; border:1px solid #3daee9; box-shadow:0 10px 40px rgba(0,0,0,.6); display:flex; flex-direction:column; }
+  .title { height:32px; background:#31363b; display:flex; align-items:center; padding:0 8px; gap:8px; color:#fcfcfc; }
+  .title .t { flex:1; text-align:center; font-weight:500; } .title .b { width:20px; height:20px; border-radius:10px; display:grid; place-items:center; font-size:11px; color:#eff0f1; }
+  .title .b.x { background:#da4453; }
+  .menu { height:30px; background:#2a2e32; display:flex; align-items:center; gap:18px; padding:0 12px; color:#d0d3d6; border-bottom:1px solid #1b1e20; }
+  .tool { height:44px; background:#2a2e32; display:flex; align-items:center; gap:6px; padding:0 10px; border-bottom:1px solid #1b1e20; }
+  .tool span { padding:5px 10px; border-radius:3px; color:#eff0f1; } .tool span.on { background:#3daee9; color:#fff; } .tool .sp { flex:1; }
+  .tool .search { width:320px; background:#1b1e20; border:1px solid #3daee9; border-radius:3px; padding:5px 10px; color:#9ea3a8; }
+  .content { flex:1; display:grid; grid-template-columns:220px 1fr 420px; min-height:0; }
+  .places { background:#232629; border-right:1px solid #1b1e20; padding:10px 0; } .places h4 { margin:10px 14px 4px; font-size:11px; font-weight:600; color:#9ea3a8; text-transform:uppercase; }
+  .places div { padding:7px 16px; display:flex; gap:10px; align-items:center; color:#eff0f1; } .places div.on { background:#3daee9; color:#fff; }
+  .places .n { margin-left:auto; background:#f67400; color:#fff; border-radius:8px; font-size:11px; padding:0 6px; }
+  .center { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; background:#1b1e20; }
+  .center canvas { width:380px; height:380px; filter:hue-rotate(60deg) saturate(1.1); }
+  .center h2 { margin:0; font-size:22px; font-weight:600; } .center p { margin:0; color:#9ea3a8; }
+  .right { border-left:1px solid #1b1e20; padding:14px; display:flex; flex-direction:column; gap:12px; overflow:hidden; }
+  .box { background:#2a2e32; border:1px solid #3a3f44; border-radius:4px; } .box h3 { margin:0; padding:8px 12px; font-size:13px; font-weight:600; border-bottom:1px solid #3a3f44; }
+  .item { padding:8px 12px; border-top:1px solid #31363b; } .item:first-of-type { border-top:0; } .s { color:#9ea3a8; font-size:12px; } .you { color:#3daee9; }
+  .bar { height:5px; background:#1b1e20; margin-top:6px; } .bar i { display:block; height:100%; width:26%; background:#3daee9; }
+  .approval { border-color:#f67400; } .approval h3 { color:#f67400; } .btns { display:flex; gap:8px; padding:0 12px 10px; } .btn { border:1px solid #3daee9; background:#31363b; padding:5px 12px; border-radius:3px; } .btn.p { background:#3daee9; color:#fff; }
+  .status { height:24px; background:#2a2e32; border-top:1px solid #1b1e20; display:flex; align-items:center; gap:18px; padding:0 12px; color:#bdc3c7; font-size:12px; }
+  .panel { position:absolute; left:0; right:0; bottom:0; height:44px; background:rgba(35,38,41,.96); display:flex; align-items:center; gap:4px; padding:0 8px; border-top:1px solid #3a3f44; }
+  .panel .k { width:36px; height:36px; display:grid; place-items:center; border-radius:4px; } .panel .k.on { background:rgba(61,174,233,.25); border-bottom:2px solid #3daee9; }
+  .panel .sp { flex:1; } .panel .clock { text-align:right; font-size:12px; line-height:1.2; padding:0 8px; }
+</style></head><body>
+<div class="win">
+  <div class="title"><span>⬡</span><span class="t">Home — Vyasa</span><span class="b">⌄</span><span class="b">⌃</span><span class="b x">✕</span></div>
+  <div class="menu"><span>File</span><span>View</span><span>Agents</span><span>Memory</span><span>Tools</span><span>Help</span></div>
+  <div class="tool"><span class="on">● Listening</span><span>⏸ Mute</span><span>⟳ Repeat</span><span class="sp"></span><div class="search">Type a command or say “Hey Vyasa”…</div><span style="color:#da4453;border:1px solid #da4453">⏻ Kill switch</span></div>
+  <div class="content">
+    <div class="places"><h4>Vyasa</h4><div class="on">⬡ Home</div><div>➤ Swarm<span class="n">1</span></div><div>☰ Tasks</div><div>◷ Memory<span class="n">1</span></div><div>◉ Vision</div><div>⛨ Safety</div><div>⚙ Settings</div>
+      <h4>Agents</h4><div>● Desktop</div><div>● Browser</div><div>● Notes</div><div>● Research</div><div>● System</div></div>
+    <div class="center"><canvas id="hive"></canvas><h2>Listening</h2><p>qwen-3b · local only · 41 tools</p></div>
+    <div class="right">
+      <div class="box approval"><h3>⚠ Approval needed · tier 2</h3><div class="item">Desktop agent: click “Delete” in Untitled - Notepad<div class="s">expires in 19 s · bound to this button</div></div><div class="btns"><span class="btn p">Approve</span><span class="btn">Deny</span></div></div>
+      <div class="box"><h3>Running</h3><div class="item">Tea timer · 3:42 left<div class="bar"><i></i></div></div><div class="item">Plan · 2 of 3 steps<div class="s">desktop › type report</div></div></div>
+      <div class="box"><h3>Conversation</h3>
+        <div class="item"><span class="you">You:</span> What's on my to-do list?</div>
+        <div class="item">You have 3, sir: call the bank, review the Resolva PR, and buy milk.</div>
+        <div class="item"><span class="you">You:</span> Read this error to me</div>
+        <div class="item">The build failed: fastembed isn't installed.<div class="s">read “PowerShell” · image not saved</div></div></div>
+    </div>
+  </div>
+  <div class="status"><span>● Connected</span><span>CPU 34%</span><span>RAM 5.1 / 8 GB</span><span>Memories 42</span><span style="margin-left:auto">127.0.0.1:8765 · cloud off</span></div>
+</div>
+<div class="panel"><span class="k">⣿</span><span class="k on">⬡</span><span class="k">▤</span><span class="k">▣</span><span class="sp"></span><span>mic</span><span>vol</span><span>net</span><div class="clock">12:41<br>05/12/2026</div></div>
+<script src="../../shared/hive.js"></script><script>VyasaHive.mount(document.getElementById('hive'), {transparent: true}).setState('listening');</script>
+</body></html>

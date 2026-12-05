@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vyasa</title>
+<style>
+  :root { --bg:#05070a; --ink:#d8ffe9; --dim:#6f8f80; --green:#3CFF96; --amber:#FFB020; --red:#FF4D4D; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font-family:"Segoe UI", system-ui, sans-serif; overflow:hidden; }
+  #wrap { display:grid; grid-template-rows:1fr auto; height:100%; }
+  #stage { position:relative; display:flex; align-items:center; justify-content:center; }
+  canvas { width:min(70vh,90vw); height:min(70vh,90vw); }
+  #state { position:absolute; bottom:12px; left:0; right:0; text-align:center; letter-spacing:.2em;
+    font-size:12px; color:var(--dim); text-transform:uppercase; }
+  #conn { position:absolute; top:12px; right:16px; font-size:12px; color:var(--dim); }
+  #panel { border-top:1px solid #12301f; padding:10px 16px 14px; background:#070b0e; }
+  #log { height:140px; overflow-y:auto; font-family:Consolas, monospace; font-size:13px; line-height:1.55; }
+  .you { color:#9fd8ff; } .vy { color:var(--ink); } .act { color:var(--dim); } .bad { color:var(--amber); }
+  form { display:flex; gap:8px; margin-top:8px; }
+  input { flex:1; background:#0b1216; border:1px solid #1b3a2a; color:var(--ink); padding:8px 10px;
+    border-radius:8px; font-size:14px; outline:none; }
+  input:focus { border-color:var(--green); }
+  button { background:transparent; border:1px solid #1b3a2a; color:var(--ink); padding:8px 12px;
+    border-radius:8px; cursor:pointer; font-size:13px; }
+  button:hover { border-color:var(--green); }
+  a.btnlink { border:1px solid #1b3a2a; color:var(--ink); padding:8px 12px; border-radius:8px; text-decoration:none; font:inherit; }
+  a.btnlink:hover { border-color:var(--green); }
+  #kill { border-color:#5a2a2a; color:#ffb3b3; }
+  #approval { display:none; position:absolute; left:50%; bottom:44px; transform:translateX(-50%);
+    width:min(520px,90vw); background:#0d1114; border:1px solid #6b4b12; border-radius:12px; padding:14px 16px; }
+  #approval.show { display:block; }
+  #approval .t { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#ffb020; margin-bottom:6px; }
+  #approval .p { font-size:15px; line-height:1.5; margin-bottom:4px; }
+  #approval .m { font-size:12px; color:var(--dim); margin-bottom:12px; font-family:Consolas, monospace; }
+  #approval .b { display:flex; gap:8px; }
+  #approve { border-color:#3a6b2a; color:#c9ffd9; }
+  #capind { position:absolute; top:12px; left:50%; transform:translateX(-50%); display:none; font-size:12px;
+    padding:4px 12px; border-radius:999px; background:#2a0f0f; border:1px solid #7a2a2a; color:#ffc9c9; }
+  #capind.show { display:block; }
+  #capind.ctl { background:#0a1c22; border-color:#1f6a7a; color:#bfefff; } #capind.done { background:#0f1a14; border-color:#1f4a30; color:#bfe9cf; }
+  #vision { display:none; position:absolute; top:44px; right:16px; width:min(420px,46vw); max-height:calc(100% - 60px);
+    overflow:auto; background:#0a0f12; border:1px solid #173326; border-radius:12px; padding:12px; font-size:12px; }
+  #vision.show { display:block; }
+  #vision .hd { display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px; }
+  #vision .hd b { font-weight:600; font-size:13px; } #vision .src { color:var(--dim); margin-bottom:6px; word-break:break-word; }
+  #vision .shot { position:relative; width:100%; border-radius:6px; overflow:hidden; background:#000; }
+  #vision .shot img { display:block; width:100%; }
+  #vision .shot i { position:absolute; border:1px solid rgba(60,255,150,.85); background:rgba(60,255,150,.08); }
+  #vision .flag { background:#2a1d08; border:1px solid #6b4b12; color:#ffd58a; border-radius:6px; padding:6px 8px; margin:8px 0; }
+  #vision ol { margin:8px 0 0; padding-left:18px; font-family:Consolas, monospace; line-height:1.5; }
+  #vision ol span { color:var(--dim); } #vision .err { color:#ffb3b3; margin-top:6px; }
+  #memory { display:none; position:absolute; top:44px; right:16px; width:min(420px,46vw); max-height:calc(100% - 60px);
+    overflow:auto; background:#0a0f12; border:1px solid #173326; border-radius:12px; padding:12px; font-size:12px; }
+  #memory.show { display:block; }
+  #memory .hd { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:6px; }
+  #memory .hd b { font-size:13px; font-weight:600; }
+  #memory input { width:100%; margin-bottom:8px; font-size:12px; padding:6px 8px; }
+  #memory h4 { margin:10px 0 4px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--dim); font-weight:500; }
+  .mem { border:1px solid #14301f; border-radius:8px; padding:7px 9px; margin-bottom:6px; }
+  .mem.pending { border-color:#6b4b12; } .mem.used { border-color:var(--green); }
+  .mem .tx { color:var(--ink); line-height:1.45; word-break:break-word; }
+  .mem .mt { color:var(--dim); font-size:11px; margin-top:3px; display:flex; justify-content:space-between; gap:6px; }
+  .mem .mt span.s { color:#ffd58a; } .mem button { padding:1px 7px; font-size:11px; }
+  #mem-info { color:var(--dim); }
+  #tasks { position:absolute; top:12px; left:16px; width:min(300px,40vw); display:flex; flex-direction:column; gap:6px; }
+  .task { background:#0a1013; border:1px solid #14301f; border-radius:8px; padding:8px 10px; font-size:12px; }
+  .task .row { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+  .task .ti { color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .task .st { color:var(--dim); font-family:Consolas, monospace; font-size:11px; }
+  .task .bar { height:3px; background:#12241a; border-radius:2px; margin-top:6px; overflow:hidden; }
+  .task .bar i { display:block; height:100%; background:var(--green); width:0; transition:width .3s; }
+  .task .x { padding:0 6px; font-size:12px; line-height:18px; }
+  .task.failed, .task.timed_out { border-color:#5a2a2a; } .task.cancelled { opacity:.6; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="face" width="680" height="680" aria-label="Vyasa face"></canvas>
+    <div id="state">connecting</div>
+    <div id="conn">offline</div>
+    <div id="tasks" aria-live="polite" aria-label="Active tasks"></div>
+    <div id="capind" role="status"></div>
+    <div id="memory" aria-label="Memory">
+      <div class="hd"><b>Memory</b><span>
+        <a id="mem-export" href="/memory/export" download style="color:var(--dim);margin-right:8px">Export</a>
+        <button type="button" id="mem-close" aria-label="Close memory panel">×</button></span></div>
+      <input id="mem-q" placeholder="Search memories" aria-label="Search memories">
+      <div id="mem-info"></div>
+      <h4 id="mem-ph">Waiting for your review</h4><div id="mem-pending"></div>
+      <h4>Remembered</h4><div id="mem-active"></div>
+    </div>
+    <div id="vision" aria-label="Vision">
+      <div class="hd"><b>Vision</b><span>
+        <button type="button" id="cap-win">Capture window</button>
+        <button type="button" id="cap-scr">Capture screen</button>
+        <button type="button" id="vis-close" aria-label="Close vision panel">×</button></span></div>
+      <div class="src" id="vis-src">Nothing captured yet. Captures stay in memory only.</div>
+      <div class="shot" id="vis-shot"></div>
+      <div id="vis-flag"></div>
+      <ol id="vis-lines"></ol>
+      <div class="err" id="vis-err"></div>
+    </div>
+    <div id="approval" role="alertdialog" aria-labelledby="ap-p">
+      <div class="t">Needs your approval</div>
+      <div class="p" id="ap-p"></div>
+      <div class="m" id="ap-m"></div>
+      <div class="b"><button id="approve" type="button">Approve</button><button id="deny" type="button">Deny</button></div>
+    </div>
+  </div>
+  <div id="panel">
+    <div id="log" aria-live="polite"></div>
+    <form id="cmd">
+      <input id="text" placeholder="Type a command, e.g. set volume to 30" autocomplete="off">
+      <button type="submit">Send</button>
+      <button type="button" id="mem-open" title="Memory panel">Memory</button>
+      <button type="button" id="vis-open" title="Vision panel">Vision</button>
+      <a href="/swarm" id="swarm-open" title="Live swarm view" class="btnlink">Swarm</a>
+      <button type="button" id="kill" title="Kill switch">Kill switch</button>
+    </form>
+  </div>
+</div>
+<script>
+(() => {
+  // ---------- hex hive face: raised hexagon prisms, data band, two satellite orbits ----------
+  const TAU = Math.PI * 2, cv = document.getElementById('face'), c = cv.getContext('2d');
+  const W = 680, CX = 340, CY = 340, K = 2.2;
+  const cells = [];
+  for (let i = 1; i < 13; i++) {
+    const ph = i / 13 * Math.PI, n = Math.max(4, Math.round(24 * Math.sin(ph)));
+    for (let j = 0; j < n; j++) cells.push([j / n * TAU + (i % 2) * Math.PI / n, ph]);
+  }
+  const sph = (th, ph) => [Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th)];
+  function rot(p, ay, ax) {
+    const [x, y, z] = p, cy = Math.cos(ay), sy = Math.sin(ay), x1 = x * cy + z * sy, z1 = -x * sy + z * cy;
+    const cx = Math.cos(ax), sx = Math.sin(ax);
+    return [x1, y * cx - z1 * sx, y * sx + z1 * cx];
+  }
+  const P = (p) => { const f = 900 / (900 - p[2] * .5); return [CX + p[0] * f, CY + p[1] * f, p[2]]; };
+  function hexPath(x, y, s, r = Math.PI / 6) {
+    c.beginPath();
+    for (let k = 0; k < 6; k++) { const u = k / 6 * TAU + r; c.lineTo(x + Math.cos(u) * s, y + Math.sin(u) * s); }
+    c.closePath();
+  }
+
+  // ---------- states (spec from the plan doc) ----------
+  const STYLE = {
+    idle:      { speed: .08, col: [60,255,150] },
+    listening: { speed: .40, col: [60,255,150] },
+    thinking:  { speed: .60, col: [60,255,150] },
+    speaking:  { speed: .30, col: [60,255,150] },
+    acting:    { speed: .35, col: [60,255,150] },
+    confirm:   { speed: 0,   col: [255,176,32] },
+    error:     { speed: .10, col: [255,77,77] },
+    muted:     { speed: 0,   col: [107,114,128] },
+  };
+  let state = 'idle', target = STYLE.idle, speed = .08, col = [60,255,150], level = 0, lvlTarget = 0;
+  let angle = 0, errorAt = 0, last = performance.now();
+  const lerp = (a, b, k) => a + (b - a) * k;
+
+  function setState(s) {
+    if (!STYLE[s]) return;
+    state = s; target = STYLE[s];
+    if (s === 'error') errorAt = performance.now();
+    document.getElementById('state').textContent = s === 'confirm' ? 'say confirm or cancel' : s;
+  }
+
+  function brightness(th, ph, t, front) {
+    switch (state) {
+      case 'idle': { const breath = Math.max(0, Math.sin((t % 6) / 6 * TAU - Math.PI / 2)) ** 3;
+        return .14 + .4 * breath * (.5 + .5 * Math.sin(ph * 6 - t * 2)); }
+      case 'listening': return .28 + level * 1.3 * front * (.6 + .4 * Math.sin(ph * 6 + th * 2 - t * 4));
+      case 'thinking': { const band = (t * .6) % 1 * Math.PI; return .22 + .85 * Math.exp(-((ph - band) ** 2) * 40); }
+      case 'speaking': { const d = Math.abs(ph - Math.PI / 2) + Math.abs(Math.sin(th / 2));
+        return .28 + level * 1.4 * Math.max(0, Math.sin(d * 7 - t * 9)); }
+      case 'acting': { const eq = Math.exp(-((ph - Math.PI / 2) ** 2) * 18);
+        return .2 + .95 * eq * (Math.cos(th - t * 3) > .7 ? 1 : 0); }
+      case 'confirm': { const p = t % 1.6;
+        return .25 + .6 * (Math.exp(-((p - .2) ** 2) * 60) + Math.exp(-((p - .55) ** 2) * 60)); }
+      case 'error': return .3 + .7 * Math.max(0, 1 - (performance.now() - errorAt) / 300);
+      default: return .1;
+    }
+  }
+
+  function draw(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000;
+    speed = lerp(speed, target.speed, .05);
+    col = col.map((v, i) => lerp(v, target.col[i], .08));
+    level = lerp(level, lvlTarget, lvlTarget > level ? .5 : .12);   // fast attack, slow release
+    angle += speed * dt;
+    if (state === 'error' && now - errorAt > 1400) setState('idle');
+    const [r, g, b] = col.map(Math.round), C = `${r},${g},${b}`;
+    const C2 = `${Math.min(255, r + 60)},${g},${Math.min(255, b + 40)}`;
+    const tinted = state === 'confirm' || state === 'error' || state === 'muted';
+    const BAND = tinted ? C2 : '80,230,255';
+    const still = state === 'muted' || state === 'confirm';
+
+    c.globalCompositeOperation = 'source-over'; c.fillStyle = '#04080a'; c.fillRect(0, 0, W, W);
+    c.globalCompositeOperation = 'lighter';
+
+    // 1. raised hexagon prisms: outer face, inner face, and the six edges between them
+    const R = 98 * K, R2 = 86 * K;
+    for (const [th, ph] of cells) {
+      const v = sph(th, ph), p = P(rot([v[0] * R, v[1] * R, v[2] * R], angle, .35));
+      const q = P(rot([v[0] * R2, v[1] * R2, v[2] * R2], angle, .35)), zn = p[2] / R;
+      if (zn < -.1) continue;
+      const front = Math.max(0, zn), sz = 10 * K * (.35 + .65 * front), sz2 = sz * .9;
+      const br = Math.min(1.2, brightness(th + angle, ph, t, front)) * (.25 + .75 * front);
+      const A = [], B = [];
+      for (let k = 0; k < 6; k++) {
+        const u = k / 6 * TAU + Math.PI / 6;
+        A.push([p[0] + Math.cos(u) * sz, p[1] + Math.sin(u) * sz]);
+        B.push([q[0] + Math.cos(u) * sz2, q[1] + Math.sin(u) * sz2]);
+      }
+      c.lineWidth = 1;
+      c.strokeStyle = `rgba(${C},${(br * .35 + .04).toFixed(3)})`;
+      c.beginPath(); for (let k = 0; k < 6; k++) { c.moveTo(A[k][0], A[k][1]); c.lineTo(B[k][0], B[k][1]); } c.stroke();
+      c.beginPath(); B.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
+      c.strokeStyle = `rgba(${C},${(br * .25).toFixed(3)})`; c.stroke();
+      c.beginPath(); A.forEach(([x, y], k) => k ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
+      c.fillStyle = `rgba(${C},${(br * .4).toFixed(3)})`; c.fill();
+      c.strokeStyle = `rgba(${C2},${(br * .95 + .06).toFixed(3)})`; c.lineWidth = 1.6; c.stroke();
+      if (br > .6) { hexPath(p[0], p[1], sz * .45); c.strokeStyle = `rgba(220,255,235,${((br - .6) * 1.4).toFixed(3)})`; c.lineWidth = 1; c.stroke(); }
+    }
+
+    // 2. data band around the equator (races while acting, stops when muted or confirming)
+    const bandSpeed = state === 'acting' ? 4 : still ? 0 : 1.8, blink = state === 'acting' ? 14 : 6;
+    for (let i = 0; i < 72; i++) {
+      const u = i / 72 * TAU + t * bandSpeed * .6, on = (i + Math.floor(t * blink)) % 5 === 0;
+      const p = P(rot([Math.cos(u) * 112 * K, Math.sin(i * 1.7) * 3 * K, Math.sin(u) * 112 * K], 0, .35));
+      const z = (p[2] / (112 * K) + 1) / 2, k = state === 'muted' ? .4 : .7 + .3 * level;
+      c.fillStyle = `rgba(${BAND},${((on ? .9 : .22) * (.2 + .8 * z) * k).toFixed(2)})`;
+      c.fillRect(p[0] - 5, p[1] - 2, 10, 4);
+    }
+
+    // 3. two satellite orbits with a hexagon node each
+    for (const [rad, tilt, yaw, sp] of [[132, 1, .4, .9], [150, -.7, 1.1, -.6]]) {
+      const RR = rad * K; let prev = null;
+      for (let i = 0; i <= 120; i++) {
+        const u = i / 120 * TAU, p = P(rot(rot([Math.cos(u) * RR, 0, Math.sin(u) * RR], yaw, tilt), angle * .3, .2));
+        if (prev) { c.strokeStyle = `rgba(${C2},${(.08 + .4 * ((p[2] / RR + 1) / 2)).toFixed(2)})`; c.lineWidth = 1.2;
+          c.beginPath(); c.moveTo(prev[0], prev[1]); c.lineTo(p[0], p[1]); c.stroke(); }
+        prev = p;
+      }
+      const uu = still ? sp : t * sp, q = P(rot(rot([Math.cos(uu) * RR, 0, Math.sin(uu) * RR], yaw, tilt), angle * .3, .2));
+      hexPath(q[0], q[1], (5 + level * 1.5) * K, t);
+      c.fillStyle = `rgba(220,255,235,${state === 'muted' ? .3 : .85})`; c.fill();
+    }
+
+    // 4. rim (gap when muted) + dashed ring
+    const rim = 300;
+    c.strokeStyle = `rgba(${C},.35)`; c.lineWidth = 2;
+    c.beginPath(); state === 'muted' ? c.arc(CX, CY, rim, .35, TAU - .35) : c.arc(CX, CY, rim, 0, TAU); c.stroke();
+    c.setLineDash([4, 12]); c.beginPath(); c.arc(CX, CY, 318, angle * 3, angle * 3 + TAU); c.stroke(); c.setLineDash([]);
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  // ---------- log ----------
+  const logEl = document.getElementById('log');
+  function addLog(text, cls) {
+    const d = document.createElement('div'); d.className = cls; d.textContent = text;
+    logEl.appendChild(d); while (logEl.childNodes.length > 200) logEl.removeChild(logEl.firstChild);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  // ---------- connection ----------
+  function connect() {
+    const ws = new WebSocket(`ws://${location.host}/ws`);
+    const conn = document.getElementById('conn');
+    ws.onopen = () => { conn.textContent = 'connected'; };
+    ws.onclose = () => { conn.textContent = 'offline'; setState('muted'); setTimeout(connect, 1500); };
+    ws.onmessage = (m) => {
+      const e = JSON.parse(m.data);
+      if (e.type === 'state') { setState(e.state); if (e.state !== 'listening' && e.state !== 'speaking') lvlTarget = 0; }
+      else if (e.type === 'level') lvlTarget = e.level;
+      else if (e.type === 'heard') addLog('You    ' + e.text, 'you');
+      else if (e.type === 'say') addLog('Vyasa  ' + e.text, 'vy');
+      else if (e.type === 'action' && e.status === 'done') addLog(`  ✓ ${e.tool} ${JSON.stringify(e.args)}`, 'act');
+      else if (e.type === 'action' && e.status === 'incomplete') addLog(`  ! ${e.tool}: ${e.result}`, 'bad');
+      else if (e.type === 'approval') showApproval(e);
+      else if (e.type === 'task') showTask(e);
+      else if (e.type === 'capture') showCapture(e);
+      else if (e.type === 'computer') showComputer(e);
+      else if (e.type === 'vision') showVision(e);
+      else if (e.type === 'memory') { if (memBox.classList.contains('show')) loadMemory(); if (e.action === 'added' && e.memory && e.memory.status === 'pending') addLog('  memory suggestion waiting for review', 'act'); }
+      else if (e.type === 'memory_used') { usedIds = new Set(e.items.map(i => i.id)); addLog('  using memory: ' + e.items.map(i => i.text).join(' · '), 'act'); if (memBox.classList.contains('show')) loadMemory(); }
+      else if (e.type === 'log') addLog('  ' + e.text, 'bad');
+    };
+  }
+  connect();
+
+  // ---------- capture indicator + vision panel ----------
+  const capind = document.getElementById('capind'), vis = document.getElementById('vision');
+  let capTimer = null;
+  function showCapture(e) {
+    clearTimeout(capTimer);
+    if (e.status === 'start') {
+      capind.className = 'show';
+      capind.textContent = '● Capturing ' + (e.scope === 'screen' ? 'the screen' : 'the active window');
+    } else {
+      capind.className = 'show done';
+      capind.textContent = e.saved ? 'Screen read · saved to data/captures' : 'Screen read · not saved';
+      capTimer = setTimeout(() => { capind.className = ''; }, 3000);
+    }
+  }
+  function showComputer(e) {
+    clearTimeout(capTimer);
+    const verb = { click: 'Clicking', type: 'Typing into', keys: 'Pressing' }[e.action] || 'Controlling';
+    const where = e.where === 'browser' ? "Vyasa's browser" : (e.where || 'the active window');
+    capind.className = 'show ctl';
+    capind.textContent = (e.status === 'acting' ? '\u25C6 ' + verb : '\u2713 Done:') + ` \u201c${e.target}\u201d in ${where}`;
+    if (e.status === 'done') capTimer = setTimeout(() => { capind.className = ''; }, 2500);
+  }
+  function showVision(v) {
+    vis.classList.add('show');
+    document.getElementById('vis-err').textContent = '';
+    const w = v.window;
+    document.getElementById('vis-src').textContent = (v.scope === 'screen' ? 'Whole screen' : (w ? `${w.title} · ${w.process}` : 'Active window'))
+      + ` · ${v.ocr.lines.length} lines · ${v.ocr.engine}, ${v.ocr.ms} ms · ` + new Date(v.ts * 1000).toLocaleTimeString();
+    const shot = document.getElementById('vis-shot'); shot.innerHTML = '';
+    if (v.preview) {
+      const img = document.createElement('img'); img.alt = 'Captured image'; img.src = 'data:image/jpeg;base64,' + v.preview;
+      shot.appendChild(img);
+      const [W, H] = v.size;
+      for (const l of v.ocr.lines) {
+        const b = document.createElement('i'), [x, y, bw, bh] = l.box;
+        b.style.left = (x / W * 100) + '%'; b.style.top = (y / H * 100) + '%';
+        b.style.width = (bw / W * 100) + '%'; b.style.height = (bh / H * 100) + '%';
+        b.title = l.text; shot.appendChild(b);
+      }
+    }
+    const flag = document.getElementById('vis-flag');
+    flag.className = v.flags && v.flags.length ? 'flag' : '';
+    flag.textContent = v.flags && v.flags.length ? 'Ignored instruction-like text on screen: ' + v.flags.join(' · ') : '';
+    const ol = document.getElementById('vis-lines'); ol.innerHTML = '';
+    for (const l of v.ocr.lines) {
+      const li = document.createElement('li'); li.textContent = l.text + ' ';
+      if (l.confidence !== null) { const c = document.createElement('span'); c.textContent = Math.round(l.confidence * 100) + '%'; li.appendChild(c); }
+      ol.appendChild(li);
+    }
+  }
+  async function capture(scope) {
+    const r = await fetch('/vision/capture', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope }) });
+    if (!r.ok) { vis.classList.add('show'); document.getElementById('vis-err').textContent = (await r.json()).error || 'Capture failed.'; }
+  }
+  document.getElementById('vis-open').onclick = () => { memBox.classList.remove('show'); vis.classList.toggle('show'); };
+  document.getElementById('vis-close').onclick = () => vis.classList.remove('show');
+  document.getElementById('cap-win').onclick = () => capture('window');
+  document.getElementById('cap-scr').onclick = () => capture('screen');
+
+  // ---------- memory panel ----------
+  const memBox = document.getElementById('memory');
+  let usedIds = new Set(), memTimer = null;
+  function memRow(m) {
+    const el = document.createElement('div');
+    el.className = 'mem' + (m.status === 'pending' ? ' pending' : '') + (usedIds.has(m.id) ? ' used' : '');
+    const tx = document.createElement('div'); tx.className = 'tx'; tx.textContent = m.text; tx.title = m.provenance ? 'From: ' + m.provenance : '';
+    const mt = document.createElement('div'); mt.className = 'mt';
+    const info = document.createElement('span');
+    const when = new Date(m.created * 1000).toLocaleDateString();
+    info.textContent = `${m.kind} · ${m.source} · ${when}` + (m.use_count ? ` · used ${m.use_count}×` : '') + (usedIds.has(m.id) ? ' · in last answer' : '');
+    const right = document.createElement('span');
+    if (m.sensitivity !== 'normal') { const sv = document.createElement('span'); sv.className = 's'; sv.textContent = m.sensitivity + ' '; right.appendChild(sv); }
+    const act = (label, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title; b.onclick = fn; right.appendChild(b); };
+    if (m.status === 'pending') act('Keep', 'Approve this memory', () => memCall(`/memory/${m.id}/approve`, 'POST'));
+    else act('Edit', 'Correct this memory', () => { const t = prompt('Correct this memory:', m.text); if (t && t.trim() && t !== m.text) memCall(`/memory/${m.id}`, 'PATCH', { text: t.trim() }); });
+    act(m.status === 'pending' ? 'Discard' : '×', 'Delete permanently', () => memCall(`/memory/${m.id}`, 'DELETE'));
+    mt.append(info, right); el.append(tx, mt); return el;
+  }
+  async function memCall(url, method, body) {
+    const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); addLog('  ' + (j.reason || j.error || 'Memory change failed.'), 'bad'); }
+    loadMemory();
+  }
+  async function loadMemory() {
+    clearTimeout(memTimer);
+    memTimer = setTimeout(async () => {
+      const q = document.getElementById('mem-q').value.trim();
+      const [act, pend] = await Promise.all([
+        fetch('/memory?status=active&limit=100' + (q ? '&q=' + encodeURIComponent(q) : '')).then(r => r.json()),
+        fetch('/memory?status=pending&limit=50').then(r => r.json())]);
+      const a = document.getElementById('mem-active'), p = document.getElementById('mem-pending');
+      a.innerHTML = ''; p.innerHTML = '';
+      act.items.forEach(m => a.appendChild(memRow(m)));
+      pend.items.forEach(m => p.appendChild(memRow(m)));
+      document.getElementById('mem-ph').style.display = pend.items.length ? 'block' : 'none';
+      if (!act.items.length) a.textContent = q ? 'No matches.' : 'Nothing remembered yet. Say "remember that ...".';
+      document.getElementById('mem-info').textContent = `Search: ${act.search} · stored only on this PC` + (act.enabled ? '' : ' · memory is off');
+    }, 120);
+  }
+  document.getElementById('mem-q').oninput = loadMemory;
+  document.getElementById('mem-open').onclick = () => { vis.classList.remove('show'); memBox.classList.toggle('show'); if (memBox.classList.contains('show')) loadMemory(); };
+  document.getElementById('mem-close').onclick = () => memBox.classList.remove('show');
+
+  // ---------- task panel: renders only what the task manager reports ----------
+  const taskEls = new Map(), tasksBox = document.getElementById('tasks');
+  const DONE = new Set(['succeeded', 'failed', 'cancelled', 'timed_out']);
+  function showTask(t) {
+    let el = taskEls.get(t.id);
+    if (!el) {
+      el = document.createElement('div'); el.className = 'task';
+      el.innerHTML = '<div class="row"><span class="ti"></span><button class="x" title="Cancel" aria-label="Cancel task">×</button></div><div class="st"></div><div class="bar"><i></i></div>';
+      el.querySelector('.x').onclick = () => fetch(`/tasks/${encodeURIComponent(t.id)}/cancel`, { method: 'POST' });
+      tasksBox.appendChild(el); taskEls.set(t.id, el);
+    }
+    el.className = 'task ' + t.status;
+    el.querySelector('.ti').textContent = t.title;
+    const detail = t.error || t.message || '';
+    el.querySelector('.st').textContent = t.status.replace('_', ' ') + (detail ? ' · ' + detail : '');
+    const bar = el.querySelector('.bar');
+    bar.style.display = t.progress === null || t.progress === undefined ? 'none' : 'block';
+    if (t.progress !== null && t.progress !== undefined) bar.firstChild.style.width = Math.round(t.progress * 100) + '%';
+    el.querySelector('.x').style.display = DONE.has(t.status) ? 'none' : 'inline-block';
+    if (DONE.has(t.status)) setTimeout(() => { el.remove(); taskEls.delete(t.id); }, t.status === 'succeeded' ? 2500 : 6000);
+  }
+
+  // ---------- permission dialog: the same approval token as the spoken "confirm" ----------
+  let approvalId = null, approvalTimer = null;
+  const apBox = document.getElementById('approval');
+  function showApproval(e) {
+    if (e.status !== 'pending' || !e.id) {
+      if (!e.id || e.id === approvalId) { apBox.classList.remove('show'); approvalId = null; clearInterval(approvalTimer); }
+      if (e.status && e.status !== 'pending' && e.status !== 'cancelled') addLog(`  approval ${e.status}`, 'act');
+      return;
+    }
+    approvalId = e.id;
+    document.getElementById('ap-p').textContent = e.prompt;
+    let left = e.expires_in;
+    const meta = () => { document.getElementById('ap-m').textContent =
+      `${e.tool} ${JSON.stringify(e.args)} · expires in ${Math.max(0, left)} s`; };
+    meta(); clearInterval(approvalTimer);
+    approvalTimer = setInterval(() => { left--; meta(); if (left <= 0) { apBox.classList.remove('show'); clearInterval(approvalTimer); } }, 1000);
+    apBox.classList.add('show');
+  }
+  async function decide(decision) {
+    if (!approvalId) return;
+    const id = approvalId;
+    apBox.classList.remove('show'); approvalId = null; clearInterval(approvalTimer);
+    const r = await fetch(`/approvals/${encodeURIComponent(id)}`, { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision }) });
+    if (!r.ok) addLog('  ' + ((await r.json()).error || 'Approval failed.'), 'bad');
+  }
+  document.getElementById('approve').onclick = () => decide('approve');
+  document.getElementById('deny').onclick = () => decide('deny');
+
+  document.getElementById('cmd').onsubmit = async (ev) => {
+    ev.preventDefault();
+    const box = document.getElementById('text'), text = box.value.trim();
+    if (!text) return;
+    box.value = '';
+    const r = await fetch('/command', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }) });
+    if (r.status === 409) addLog('  Busy, try again in a moment.', 'bad');
+  };
+  document.getElementById('kill').onclick = () => fetch('/kill', { method: 'POST' });
+})();
+</script>
+</body>
+</html>

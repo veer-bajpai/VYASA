@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+models/
+data/
+tools/
+config/llama-swap.yaml
+config/llama-swap.path
+config/settings.local.yaml
+dist/

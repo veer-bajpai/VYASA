@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Vyasa · GNOME style</title>
+<!-- Design reference: the app as a GNOME (libadwaita, dark) application. Static sample data. -->
+<style>
+  * { box-sizing:border-box; } body { margin:0; width:1440px; height:900px; overflow:hidden; font:14px/1.45 Inter, "Cantarell", sans-serif; color:#fff;
+    background:radial-gradient(ellipse at 30% 20%, #3a1f5d 0%, #1b1530 45%, #0e0d17 100%); }
+  .topbar { height:32px; background:#000; display:flex; align-items:center; padding:0 12px; font-size:13.5px; font-weight:600; color:#fff; }
+  .topbar .ws { display:flex; gap:5px; align-items:center; } .ws i { width:8px; height:8px; border-radius:4px; background:#888; } .ws i.on { width:30px; background:#fff; }
+  .topbar .clock { position:absolute; left:50%; transform:translateX(-50%); } .topbar .tray { margin-left:auto; display:flex; gap:14px; align-items:center; }
+  .win { position:absolute; left:70px; top:62px; width:1300px; height:808px; background:#1e1e1e; border-radius:14px; overflow:hidden; box-shadow:0 18px 60px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.08); display:grid; grid-template-columns:260px 1fr; }
+  .side { background:#2a2a2a; display:flex; flex-direction:column; border-right:1px solid #111; }
+  .hb { height:47px; display:flex; align-items:center; padding:0 10px; gap:8px; }
+  .hb .t { flex:1; text-align:center; font-weight:700; }
+  .ib { width:34px; height:34px; border-radius:8px; display:grid; place-items:center; color:#ddd; } .ib:hover { background:#3a3a3a; }
+  .nav { padding:6px 8px; display:flex; flex-direction:column; gap:2px; }
+  .nav a { display:flex; align-items:center; gap:12px; padding:9px 12px; border-radius:8px; color:#e8e8e8; text-decoration:none; font-size:14px; }
+  .nav a.on { background:#3d3d3d; font-weight:600; } .nav a svg { width:16px; height:16px; opacity:.9 } .nav .n { margin-left:auto; background:#3584e4; color:#fff; font-size:11px; font-weight:700; padding:0 7px; border-radius:9px; }
+  .side .foot { margin-top:auto; padding:12px; } .pill { background:#c01c28; color:#fff; border-radius:9px; padding:9px 0; text-align:center; font-weight:700; }
+  .main { display:flex; flex-direction:column; min-width:0; } .main .hb { border-bottom:1px solid #111; background:#303030; }
+  .ctrl { display:flex; gap:10px; } .ctrl i { width:24px; height:24px; border-radius:12px; background:#454545; display:grid; place-items:center; font-style:normal; font-size:12px; color:#ddd; }
+  .body { flex:1; display:grid; grid-template-columns:1fr 420px; gap:24px; padding:24px 28px; overflow:hidden; }
+  .status { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; }
+  .status canvas { width:360px; height:360px; filter:hue-rotate(70deg) saturate(.9); }
+  .status h2 { margin:6px 0 0; font-size:26px; font-weight:800; } .status p { margin:0; color:#aaa; }
+  .entry { margin-top:14px; width:560px; display:flex; background:#3a3a3a; border-radius:10px; padding:10px 14px; color:#999; align-items:center; gap:10px; }
+  .entry b { color:#fff; font-weight:500; } .suggest { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; justify-content:center; } .suggest span { background:#2f2f2f; border-radius:16px; padding:5px 12px; font-size:13px; color:#ddd; }
+  .grp h3 { margin:0 0 8px; font-size:14px; font-weight:700; } .list { background:#2e2e2e; border-radius:12px; overflow:hidden; margin-bottom:22px; box-shadow:0 0 0 1px rgba(0,0,0,.4); }
+  .row { padding:11px 14px; border-top:1px solid #222; display:flex; gap:10px; align-items:center; } .row:first-child { border-top:0; }
+  .row .t { flex:1; min-width:0; } .row .s { color:#9a9a9a; font-size:12.5px; } .row .tag { font-size:12px; color:#78aeed; }
+  .you { color:#99c1f1; } .bar { height:6px; background:#444; border-radius:3px; width:110px; } .bar i { display:block; height:100%; width:26%; background:#3584e4; border-radius:3px; }
+  .btn { background:#3584e4; color:#fff; border-radius:8px; padding:6px 12px; font-weight:600; font-size:13px; } .btn.g { background:#3a3a3a; }
+  .toast { position:absolute; left:50%; bottom:28px; transform:translateX(-50%); background:#353535; border-radius:24px; padding:10px 10px 10px 20px; display:flex; gap:14px; align-items:center; box-shadow:0 8px 24px rgba(0,0,0,.5); }
+</style></head><body>
+<div class="topbar"><div class="ws"><i class="on"></i><i></i><i></i></div><div class="clock">Sat 5 Dec  12:41</div>
+  <div class="tray"><span>mic</span><span>▮▮▮</span><span>⏻</span></div></div>
+<div class="win">
+  <aside class="side">
+    <div class="hb"><span class="ib">☰</span><span class="t">Vyasa</span><span class="ib">⌕</span></div>
+    <nav class="nav">
+      <a class="on"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 1.5 14 5v6l-6 3.5L2 11V5z"/></svg>Home</a>
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 2v9l2.2-2L7 12l1.4-.7-1.6-3H10z"/></svg>Swarm<span class="n">1</span></a>
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="M5 6h6M5 9h4"/></svg>Tasks</a>
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 2"/></svg>Memory<span class="n">1</span></a>
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>Vision</a>
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 1.5 13.5 3.5v4c0 3.2-2.3 5.6-5.5 7-3.2-1.4-5.5-3.8-5.5-7v-4z"/></svg>Safety</a>
+      <a><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M14.5 8h-2M3.5 8h-2"/></svg>Settings</a>
+    </nav>
+    <div class="foot"><div class="pill">Kill Switch</div></div>
+  </aside>
+  <section class="main">
+    <div class="hb"><span style="flex:1"></span><span class="t">Home</span><span style="flex:1;display:flex;justify-content:flex-end" class="ctrl"><i>–</i><i>□</i><i>✕</i></span></div>
+    <div class="body">
+      <div class="status">
+        <canvas id="hive"></canvas>
+        <h2>Listening</h2><p>Say “Hey Vyasa” or press Ctrl+Space · Local only</p>
+        <div class="entry">⌕ <span>Type a command… <b>open notepad, then type the meeting notes</b></span></div>
+        <div class="suggest"><span>What's on my screen?</span><span>To-do list</span><span>How's my RAM?</span></div>
+      </div>
+      <div>
+        <div class="grp"><h3>Running</h3><div class="list">
+          <div class="row"><div class="t">Tea timer<div class="s">3:42 left</div></div><div class="bar"><i></i></div></div>
+          <div class="row"><div class="t">Plan · 2 of 3 steps<div class="s">Desktop agent · type report</div></div><span class="btn g">Cancel</span></div>
+        </div></div>
+        <div class="grp"><h3>Conversation</h3><div class="list">
+          <div class="row"><div class="t"><span class="you">You</span> · What's on my to-do list?</div></div>
+          <div class="row"><div class="t">You have 3, sir: call the bank, review the Resolva PR, and buy milk.</div></div>
+          <div class="row"><div class="t"><span class="you">You</span> · Read this error to me</div></div>
+          <div class="row"><div class="t">The build failed: the module fastembed isn't installed.<div class="s">Read “PowerShell” · image not saved</div></div></div>
+          <div class="row"><div class="t"><span class="you">You</span> · Remember the standup moved to 10:30</div></div>
+          <div class="row"><div class="t">Noted.<div class="tag">Saved to memory</div></div></div>
+        </div></div>
+      </div>
+    </div>
+  </section>
+</div>
+<div class="toast">Desktop agent wants to click “Delete” in Untitled - Notepad · 19 s <span class="btn">Approve</span><span class="btn g">Deny</span></div>
+<script src="../../shared/hive.js"></script><script>VyasaHive.mount(document.getElementById('hive'), {transparent: true}).setState('listening');</script>
+</body></html>

@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vyasa · Swarm</title>
+<style>
+  :root { --bg:#05070a; --panel:#0b0f14; --line:#1c2632; --text:#c9d6e3; --dim:#6f8196; --green:#3ce6a0;
+          --amber:#ffc857; --red:#ff5d6c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI",system-ui,sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:15px; margin:0; color:var(--green); font-weight:600; letter-spacing:.04em; }
+  header .sp { flex:1; }
+  #conn { font-size:12px; color:var(--dim); }
+  a, button { font:inherit; }
+  a { color:var(--dim); }
+  button { background:transparent; color:var(--text); border:1px solid #2a3a4a; border-radius:8px; padding:5px 12px; cursor:pointer; }
+  button:hover { border-color:var(--green); }
+  button.danger { border-color:#5a2028; color:#ffb3bb; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:16px; padding:16px 20px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .card h2 { margin:0 0 10px; font-size:12px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.08em; }
+  canvas { width:100%; aspect-ratio:16/9; display:block; border-radius:8px; background:#080b0f; }
+  .note { font-size:12px; color:var(--dim); margin-top:8px; }
+  .agent { display:grid; grid-template-columns:12px 1fr auto; gap:8px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
+  .agent:first-of-type { border-top:0; }
+  .dot { width:10px; height:10px; border-radius:50%; }
+  .agent .name { font-weight:600; }
+  .agent .doing { grid-column:2 / 4; font-size:12px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .chip { font-size:11px; padding:1px 8px; border-radius:10px; border:1px solid var(--line); color:var(--dim); }
+  .chip.running { color:var(--green); border-color:#1f5a43; }
+  .chip.waiting, .chip.awaiting_approval { color:var(--amber); border-color:#5a4a1f; }
+  .chip.failed, .chip.refused, .chip.cancelled, .chip.declined { color:var(--red); border-color:#5a2028; }
+  .chip.succeeded { color:#8fd8b8; }
+  .chip.partial { color:var(--amber); }
+  #run-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #goal { font-weight:600; flex:1; min-width:200px; }
+  #summary { margin:8px 0 0; color:var(--text); }
+  #steps { display:flex; gap:12px; overflow-x:auto; padding:10px 0 4px; }
+  .col { display:flex; flex-direction:column; gap:8px; min-width:180px; }
+  .step { border:1px solid var(--line); border-left:3px solid var(--c, var(--dim)); border-radius:8px; padding:8px 10px; background:#0e141b; }
+  .step .t { font-size:13px; }
+  .step .m { font-size:11px; color:var(--dim); margin-top:4px; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .step .r { font-size:12px; color:var(--dim); margin-top:4px; }
+  #approval { display:none; margin-top:10px; padding:10px; border:1px solid #5a4a1f; border-radius:8px; background:#14110a; }
+  #approval p { margin:0 0 8px; }
+  #history div { font-size:12px; padding:6px 0; border-top:1px solid var(--line); display:flex; gap:8px; }
+  #history div:first-child { border-top:0; }
+  #history span.g { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .empty { color:var(--dim); font-size:13px; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>VYASA · SWARM</h1>
+  <span id="conn">connecting…</span>
+  <span class="sp"></span>
+  <a href="/">Face</a>
+  <button id="kill" class="danger" type="button">Kill switch</button>
+</header>
+<main>
+  <section>
+    <div class="card">
+      <h2>Where the agents are acting</h2>
+      <canvas id="cv"></canvas>
+      <p class="note">Ghost cursors move only to controls Vyasa really acted on, at their real screen positions (scaled).
+        There is one real mouse, so agents that need it take turns; your own cursor is not drawn.</p>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Current plan</h2>
+      <div id="run-empty" class="empty">No plan yet. Try “open notepad, then type hello, then press ctrl+s”.</div>
+      <div id="run" hidden>
+        <div id="run-head"><span id="goal"></span><span id="src" class="chip"></span><span id="rstatus" class="chip"></span>
+          <button id="cancel" type="button">Cancel plan</button></div>
+        <div id="approval"><p id="ap-text"></p><button id="ap-yes" type="button">Approve</button> <button id="ap-no" type="button">Deny</button></div>
+        <div id="steps"></div>
+        <p id="summary"></p>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <div class="card"><h2>Agents</h2><div id="agents"></div></div>
+    <div class="card" style="margin-top:16px"><h2>Recent plans</h2><div id="history" class="empty">None yet.</div></div>
+  </aside>
+</main>
+<script>
+(function () {
+  'use strict';
+  var AGENTS = [], byName = {}, runs = {}, current = null, approval = null;
+  var cursors = {};                       // agent -> {x,y,tx,ty,label,active,flash}
+  var screenW = Math.round(screen.width * (window.devicePixelRatio || 1));
+  var screenH = Math.round(screen.height * (window.devicePixelRatio || 1));
+  var running = {};                       // lock -> agent name currently holding it ("ui"/"browser")
+  var $ = function (id) { return document.getElementById(id); };
+  if (new URLSearchParams(location.search).get('embed')) {   // inside the desktop app: its own header and kill switch are used
+    document.querySelector('header').style.display = 'none'; document.querySelector('main').style.padding = '0';
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  // ---------- data ----------
+  function load() {
+    fetch('/agents').then(function (r) { return r.json(); }).then(function (d) {
+      AGENTS = d.agents; AGENTS.forEach(function (a, i) {
+        byName[a.name] = a;
+        if (!cursors[a.name]) { var p = dock(i); cursors[a.name] = { x: p.x, y: p.y, tx: p.x, ty: p.y, label: a.title, active: false, flash: 0 }; }
+      });
+      (d.runs || []).slice().reverse().forEach(function (r) { runs[r.id] = r; });
+      if (d.runs && d.runs.length) current = d.runs[0];
+      renderAll();
+    });
+  }
+  function lockOf(step) {
+    var ui = ['open_app','close_app','open_folder','open_url','web_search','switch_to','click','type_text','press_keys','scroll','list_controls','lock_pc'];
+    if (['browse','read_page','close_browser'].indexOf(step.tool) >= 0 || (ui.indexOf(step.tool) >= 0 && step.agent === 'browser')) return 'browser';
+    return ui.indexOf(step.tool) >= 0 ? 'ui' : null;
+  }
+  function onRun(r) {
+    runs[r.id] = r; current = r; running = {};
+    r.steps.forEach(function (s, i) {
+      var c = cursors[s.agent]; if (!c) return;
+      if (s.status === 'running') {
+        c.active = true; c.label = (byName[s.agent] || {}).title + ' · ' + (s.say || s.tool);
+        var l = lockOf(s); if (l) running[l] = s.agent;
+        if (s.agent === 'browser') { var b = browserBox(); c.tx = b.x + b.w / 2; c.ty = b.y + b.h / 2; }
+      }
+    });
+    Object.keys(cursors).forEach(function (n) {
+      var busy = r.steps.some(function (s) { return s.agent === n && s.status === 'running'; });
+      var live = /queued|awaiting_approval|running/.test(r.status);
+      if (!busy && live && cursors[n].active) { cursors[n].label = byName[n].title; if (['desktop', 'browser'].indexOf(n) < 0) cursors[n].active = false; }
+      if (!busy && !live && cursors[n].active) { var i = AGENTS.findIndex(function (a) { return a.name === n; }); var p = dock(i); cursors[n].active = false; cursors[n].tx = p.x; cursors[n].ty = p.y; cursors[n].label = byName[n].title; }
+    });
+    renderAll();
+  }
+  function onComputer(e) {
+    var who = e.where === 'browser' ? (running.browser || 'browser') : (running.ui || 'desktop');
+    var c = cursors[who]; if (!c) return;
+    if (e.rect && e.where !== 'browser') {
+      var cx = (e.rect[0] + e.rect[2]) / 2, cy = (e.rect[1] + e.rect[3]) / 2;
+      screenW = Math.max(screenW, e.rect[2]); screenH = Math.max(screenH, e.rect[3]);
+      var p = toCanvas(cx, cy); c.tx = p.x; c.ty = p.y; c.box = { r: e.rect, until: Date.now() + 2500 };
+    }
+    c.label = (byName[who] || {}).title + ' · ' + e.action + ' “' + e.target + '”';
+    if (e.status === 'done') c.flash = 1;
+  }
+
+  // ---------- rendering (text via textContent only: names come from apps and pages) ----------
+  function renderAll() { renderAgents(); renderRun(); renderHistory(); }
+  function renderAgents() {
+    var box = $('agents'); box.textContent = '';
+    AGENTS.forEach(function (a) {
+      var step = current && current.steps.filter(function (s) { return s.agent === a.name && !/succeeded|failed|refused|cancelled|skipped/.test(s.status); })[0];
+      var row = el('div', 'agent'), d = el('span', 'dot'); d.style.background = a.color;
+      row.appendChild(d); row.appendChild(el('span', 'name', a.title));
+      row.appendChild(el('span', 'chip ' + (step ? step.status : ''), step ? step.status : 'idle'));
+      row.appendChild(el('span', 'doing', step ? (step.say || step.tool) : a.description));
+      box.appendChild(row);
+    });
+  }
+  function depth(steps) {
+    var d = {}; steps.forEach(function (s) { d[s.id] = s.depends_on.reduce(function (m, x) { return Math.max(m, (d[x] || 0) + 1); }, 0); }); return d;
+  }
+  function renderRun() {
+    if (!current) { $('run').hidden = true; $('run-empty').hidden = false; return; }
+    $('run').hidden = false; $('run-empty').hidden = true;
+    $('goal').textContent = current.goal;
+    $('src').textContent = { rules: 'from your words', router: 'from your words', model: 'planned by the model' }[current.source] || current.source;
+    $('rstatus').textContent = current.status.replace('_', ' '); $('rstatus').className = 'chip ' + current.status;
+    $('cancel').hidden = !/queued|awaiting_approval|running/.test(current.status);
+    $('summary').textContent = current.summary || '';
+    var cols = [], d = depth(current.steps);
+    current.steps.forEach(function (s) { (cols[d[s.id]] = cols[d[s.id]] || []).push(s); });
+    var box = $('steps'); box.textContent = '';
+    cols.forEach(function (col) {
+      var c = el('div', 'col');
+      col.forEach(function (s) {
+        var a = byName[s.agent] || {}, card = el('div', 'step');
+        card.style.setProperty('--c', a.color || '#6f8196');
+        card.appendChild(el('div', 't', s.say || s.tool));
+        var m = el('div', 'm'); m.appendChild(el('span', null, a.title || s.agent));
+        m.appendChild(el('span', 'chip ' + s.status, s.status));
+        if (s.verified === false) m.appendChild(el('span', 'chip waiting', 'unconfirmed'));
+        if (s.started && s.finished) m.appendChild(el('span', null, ((s.finished - s.started) * 1000).toFixed(0) + ' ms'));
+        card.appendChild(m);
+        if (s.result) card.appendChild(el('div', 'r', s.result));
+        c.appendChild(card);
+      });
+      box.appendChild(c);
+    });
+    $('approval').style.display = approval ? 'block' : 'none';
+    if (approval) $('ap-text').textContent = approval.prompt;
+  }
+  function renderHistory() {
+    var list = Object.keys(runs).map(function (k) { return runs[k]; }).sort(function (a, b) { return b.created - a.created; }).slice(0, 8);
+    var box = $('history'); box.textContent = ''; box.className = list.length ? '' : 'empty';
+    if (!list.length) { box.textContent = 'None yet.'; return; }
+    list.forEach(function (r) {
+      var row = el('div'); row.appendChild(el('span', 'g', r.goal)); row.appendChild(el('span', 'chip ' + r.status, r.status.replace('_', ' ')));
+      row.style.cursor = 'pointer'; row.onclick = function () { current = r; renderAll(); };
+      box.appendChild(row);
+    });
+  }
+
+  // ---------- canvas ----------
+  var cv = $('cv'), cx = cv.getContext('2d'), W = 960, H = 540;
+  function fit() { var dpr = window.devicePixelRatio || 1; cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  fit();
+  var SCR = { x: 20, y: 20, w: 640, h: 360 };
+  function browserBox() { return { x: 690, y: 20, w: 250, h: 170 }; }
+  function dock(i) { return { x: 60 + i * 180, y: 470 }; }
+  function toCanvas(x, y) { return { x: SCR.x + x / screenW * SCR.w, y: SCR.y + y / screenH * SCR.h }; }
+  function frame(x, y, w, h, title) {
+    cx.fillStyle = '#0e141b'; cx.strokeStyle = '#243142'; cx.lineWidth = 1; cx.beginPath(); cx.roundRect(x, y, w, h, 8); cx.fill(); cx.stroke();
+    cx.fillStyle = '#6f8196'; cx.font = '12px Segoe UI, sans-serif'; cx.fillText(title, x + 10, y + 18);
+  }
+  function cursor(x, y, col, label, active) {
+    cx.save(); cx.globalAlpha = active ? 1 : 0.55;
+    cx.fillStyle = col; cx.strokeStyle = '#05070a'; cx.lineWidth = 1.2; cx.beginPath();
+    cx.moveTo(x, y); cx.lineTo(x, y + 18); cx.lineTo(x + 5, y + 14); cx.lineTo(x + 9, y + 21); cx.lineTo(x + 12, y + 20); cx.lineTo(x + 8, y + 13); cx.lineTo(x + 14, y + 13); cx.closePath(); cx.fill(); cx.stroke();
+    cx.font = '11px Segoe UI, sans-serif'; var t = label.length > 42 ? label.slice(0, 41) + '…' : label, tw = cx.measureText(t).width;
+    cx.beginPath(); cx.roundRect(x + 14, y + 18, tw + 12, 17, 8); cx.fill(); cx.fillStyle = '#05070a'; cx.fillText(t, x + 20, y + 30);
+    cx.restore();
+  }
+  function draw() {
+    cx.clearRect(0, 0, W, H);
+    frame(SCR.x, SCR.y, SCR.w, SCR.h, 'Your screen (' + screenW + ' × ' + screenH + ')');
+    var b = browserBox(); frame(b.x, b.y, b.w, b.h, 'Vyasa’s browser');
+    cx.fillStyle = '#6f8196'; cx.font = '11px Segoe UI, sans-serif';
+    cx.fillText('Agents not touching the screen wait here', 20, 440);
+    cx.strokeStyle = '#1c2632'; cx.setLineDash([4, 4]); cx.strokeRect(20, 448, 920, 70); cx.setLineDash([]);
+    AGENTS.forEach(function (a) {
+      var c = cursors[a.name]; if (!c) return;
+      if (c.box && c.box.until > Date.now()) {
+        var p1 = toCanvas(c.box.r[0], c.box.r[1]), p2 = toCanvas(c.box.r[2], c.box.r[3]);
+        cx.strokeStyle = a.color; cx.lineWidth = 1.5; cx.strokeRect(p1.x, p1.y, Math.max(4, p2.x - p1.x), Math.max(4, p2.y - p1.y));
+      }
+      c.x += (c.tx - c.x) * 0.15; c.y += (c.ty - c.y) * 0.15;
+      if (c.flash > 0) { cx.strokeStyle = a.color; cx.globalAlpha = c.flash; cx.beginPath(); cx.arc(c.x, c.y, 22 * (1.4 - c.flash), 0, Math.PI * 2); cx.stroke(); cx.globalAlpha = 1; c.flash -= 0.03; }
+      if (c.active && ['desktop', 'browser'].indexOf(a.name) < 0) {          // working off-screen: gentle pulse
+        var k = (Math.sin(Date.now() / 250) + 1) / 2; cx.strokeStyle = a.color; cx.globalAlpha = 0.3 + 0.4 * k; cx.beginPath(); cx.arc(c.x + 4, c.y + 8, 16, 0, Math.PI * 2); cx.stroke(); cx.globalAlpha = 1;
+      }
+      cursor(c.x, c.y, a.color, c.label, c.active);
+    });
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  // ---------- live events ----------
+  function connect() {
+    var ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    ws.onopen = function () { $('conn').textContent = 'live'; };
+    ws.onclose = function () { $('conn').textContent = 'reconnecting…'; setTimeout(connect, 1500); };
+    ws.onmessage = function (m) {
+      var e; try { e = JSON.parse(m.data); } catch (x) { return; }
+      if (e.type === 'agent_run') { delete e.type; onRun(e); }
+      else if (e.type === 'computer') onComputer(e);
+      else if (e.type === 'approval') { approval = e.status === 'pending' ? e : (approval && approval.id === e.id ? null : approval); renderRun(); }
+      else if (e.type === 'state') $('conn').textContent = 'live · ' + e.state;
+    };
+  }
+  function post(url, body) { return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }); }
+  $('cancel').onclick = function () { if (current) post('/agents/runs/' + encodeURIComponent(current.id) + '/cancel'); };
+  $('kill').onclick = function () { post('/kill'); };
+  $('ap-yes').onclick = function () { if (approval) post('/approvals/' + approval.id, { decision: 'approve' }); };
+  $('ap-no').onclick = function () { if (approval) post('/approvals/' + approval.id, { decision: 'deny' }); };
+  load(); connect();
+})();
+</script>
+</body>
+</html>

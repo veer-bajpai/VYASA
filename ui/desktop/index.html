@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vyasa</title>
+<!-- The Vyasa desktop app (Milestone 7). Seven workspaces from the approved design reference
+     (ui/design-reference/). Everything shown comes from the local API and live /ws events.
+     All text from apps, pages, memories and the screen is set with textContent, never as HTML. -->
+<style>
+  :root {
+    --bg:#05070a; --rail:#070b0e; --panel:#0a0f13; --panel2:#0d1318; --line:#15232b; --line2:#1d2f38;
+    --ink:#d8ffe9; --text:#c3d2dc; --dim:#7d93a1; --green:#3CFF96; --amber:#FFB020; --red:#FF5D6C;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif; overflow:hidden; }
+  button, input { font:inherit; }
+  [hidden] { display:none !important; }
+  .app { display:grid; grid-template-columns:84px minmax(0,1fr); height:100vh; }
+  .rail { background:var(--rail); border-right:1px solid var(--line); display:flex; flex-direction:column; align-items:center; padding:14px 0; gap:4px; }
+  .logo { width:40px; height:40px; margin-bottom:12px; }
+  .nav { width:68px; padding:8px 0 6px; border-radius:12px; display:flex; flex-direction:column; align-items:center; gap:4px; color:var(--dim); font-size:11px; position:relative; background:none; border:0; cursor:pointer; }
+  .nav svg { width:24px; height:24px; }
+  .nav:hover { color:var(--ink); }
+  .nav.on { color:var(--ink); background:#0d1a15; }
+  .nav.on::before { content:""; position:absolute; left:-8px; top:12px; bottom:12px; width:3px; border-radius:2px; background:var(--green); }
+  .badge { position:absolute; top:4px; right:12px; min-width:16px; height:16px; border-radius:8px; background:var(--amber); color:#1a1200; font-size:10px; font-weight:700; display:grid; place-items:center; padding:0 4px; }
+  .rail .sp { flex:1; }
+  .killbtn { width:56px; height:56px; border-radius:14px; border:1px solid #5a2028; background:#140a0c; color:#ffb3bb; display:grid; place-items:center; font-size:10px; padding-top:6px; cursor:pointer; }
+  .killbtn.on { background:#5a1018; color:#fff; border-color:#ff5d6c; }
+  .killbtn svg { width:22px; height:22px; }
+  .main { display:grid; grid-template-rows:56px auto minmax(0,1fr) 62px; min-width:0; }
+  .main > .top { grid-row:1; } .main > .approval { grid-row:2; } .main > .content { grid-row:3; } .main > .cmd { grid-row:4; }
+  .top { display:flex; align-items:center; gap:12px; padding:0 22px; border-bottom:1px solid var(--line); min-width:0; }
+  .top h1 { margin:0; font-size:17px; font-weight:600; color:var(--ink); }
+  .top .sub { color:var(--dim); font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .top .sp { flex:1; }
+  .mini { width:30px; height:30px; flex:none; }
+  .state { font-size:12px; letter-spacing:.14em; text-transform:uppercase; color:var(--green); white-space:nowrap; }
+  .pill { display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:3px 10px; border-radius:999px; border:1px solid var(--line2); color:var(--dim); white-space:nowrap; }
+  .pill .d { width:7px; height:7px; border-radius:50%; background:currentColor; }
+  .pill.ok { color:#9fe8c4; border-color:#1d4a36; } .pill.bad { color:#ffb3bb; border-color:#5a2028; } .pill.info { color:#bfefff; border-color:#1f5a6a; }
+  .approval { display:none; margin:12px 22px 0; border:1px solid #6b4b12; background:#140f06; border-radius:12px; padding:12px 16px; align-items:center; gap:16px; }
+  .approval.show { display:flex; }
+  .approval .t { font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--amber); }
+  .approval .p { color:#fff3dc; font-size:15px; }
+  .approval .m { color:#c9a96a; font-size:12px; font-family:Consolas, monospace; overflow-wrap:anywhere; }
+  .approval .grow { flex:1; min-width:0; }
+  .content { overflow:auto; padding:18px 22px; min-height:0; }
+  .ws { height:100%; min-height:0; }
+  .grid { display:grid; gap:16px; height:100%; min-height:0; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; min-height:0; overflow:auto; }
+  .card > h2 { margin:0 0 12px; font-size:11px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.12em; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .card > h2 .sp { flex:1; }
+  .muted { color:var(--dim); } .mono { font-family:Consolas, monospace; }
+  .btn { font-size:13px; background:transparent; color:var(--text); border:1px solid var(--line2); border-radius:9px; padding:6px 12px; cursor:pointer; white-space:nowrap; }
+  .btn:hover { border-color:#2a6b4a; }
+  .btn.pri { border-color:#2a6b4a; color:#c9ffe2; background:#0c1d15; }
+  .btn.amber { border-color:#6b4b12; color:#ffe0a6; background:#1c1407; }
+  .btn.danger { border-color:#5a2028; color:#ffb3bb; }
+  .btn.sm { padding:3px 10px; font-size:12px; border-radius:7px; min-height:28px; }
+  .chip { display:inline-block; font-size:11px; padding:1px 8px; border-radius:10px; border:1px solid var(--line2); color:var(--dim); white-space:nowrap; }
+  .chip.g { color:#8fe6bd; border-color:#1d4a36; } .chip.a { color:#ffd58a; border-color:#5a4a1f; } .chip.r { color:#ffb3bb; border-color:#5a2028; } .chip.c { color:#bfefff; border-color:#1f5a6a; }
+  .tabs { display:flex; gap:4px; text-transform:none; letter-spacing:0; font-weight:400; }
+  .tabs button { background:none; border:0; padding:5px 12px; border-radius:8px; color:var(--dim); font-size:13px; cursor:pointer; }
+  .tabs button.on { background:#0f1c17; color:var(--ink); }
+  input.search { width:100%; background:#081014; border:1px solid var(--line2); color:var(--ink); border-radius:10px; padding:9px 12px; outline:none; }
+  input.search:focus { border-color:var(--green); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; font-weight:500; color:var(--dim); font-size:11px; letter-spacing:.08em; text-transform:uppercase; padding:6px 10px; border-bottom:1px solid var(--line); }
+  td { padding:9px 10px; border-bottom:1px solid #0f1a20; vertical-align:middle; overflow-wrap:anywhere; }
+  .bar { height:4px; border-radius:2px; background:#12201a; overflow:hidden; } .bar i { display:block; height:100%; background:var(--green); width:0; transition:width .3s; }
+  .empty { color:var(--dim); font-size:13px; padding:8px 0; }
+  .cmd { display:flex; align-items:center; gap:10px; padding:0 22px; border-top:1px solid var(--line); background:#060a0d; }
+  .cmd form { flex:1; display:flex; align-items:center; gap:10px; background:#0a1216; border:1px solid var(--line2); border-radius:12px; padding:4px 6px 4px 12px; }
+  .cmd form:focus-within { border-color:var(--green); }
+  .cmd input { flex:1; background:transparent; border:0; outline:none; color:var(--ink); padding:7px 0; min-width:0; }
+  .kbd { font-family:Consolas, monospace; font-size:11px; color:var(--dim); border:1px solid var(--line2); border-radius:5px; padding:1px 6px; }
+  /* home */
+  .home { grid-template-columns:minmax(0,1fr) 400px; }
+  .stage { position:relative; display:grid; place-items:center; background:radial-gradient(circle at 50% 46%, #07140f 0%, #05070a 62%); overflow:hidden; }
+  .stage canvas { width:min(520px, 58vh, 90%); aspect-ratio:1; }
+  .stage .say { position:absolute; bottom:18px; left:16px; right:16px; text-align:center; }
+  .stage .st { letter-spacing:.22em; font-size:11px; color:var(--dim); text-transform:uppercase; }
+  .stage .q { color:var(--ink); font-size:17px; margin-top:6px; min-height:24px; }
+  .chips { position:absolute; top:16px; left:16px; display:flex; flex-direction:column; gap:8px; width:260px; }
+  .tchip { background:#081013; border:1px solid var(--line); border-radius:10px; padding:8px 10px; font-size:12px; }
+  .tchip .r { display:flex; flex-direction:column; gap:2px; } .tchip .r span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .conv { display:flex; flex-direction:column; }
+  .msgs { display:flex; flex-direction:column; gap:10px; overflow:auto; flex:1; min-height:0; padding-right:4px; }
+  .msg { max-width:92%; padding:9px 12px; border-radius:12px; font-size:13.5px; overflow-wrap:anywhere; }
+  .msg.you { align-self:flex-end; background:#0e1b24; color:#cfe9ff; border-bottom-right-radius:4px; }
+  .msg.vy { align-self:flex-start; background:#0c1712; color:var(--ink); border-bottom-left-radius:4px; }
+  .msg.act { align-self:flex-start; border:1px dashed var(--line2); color:var(--dim); font-size:12.5px; }
+  .msg.bad { align-self:flex-start; border:1px dashed #5a4a1f; color:#ffd58a; font-size:12.5px; }
+  .sugg { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .sugg button { font-size:12px; border:1px solid var(--line2); background:none; border-radius:999px; padding:4px 10px; color:var(--dim); cursor:pointer; }
+  .sugg button:hover { color:var(--ink); border-color:#2a6b4a; }
+  /* memory */
+  .two { grid-template-columns:minmax(0,1fr) 380px; }
+  .mem { border:1px solid var(--line); border-radius:11px; padding:10px 12px; background:var(--panel2); margin-bottom:8px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; }
+  .mem .tx { color:var(--ink); overflow-wrap:anywhere; } .mem .acts { display:flex; gap:6px; align-items:flex-start; }
+  .mem .mt { grid-column:1 / 3; display:flex; gap:8px; align-items:center; font-size:11.5px; color:var(--dim); flex-wrap:wrap; }
+  .mem.used { border-color:#2a6b4a; } .mem.pend { border-color:#5a4a1f; background:#120f08; }
+  .mem input { width:100%; background:#081014; border:1px solid var(--green); color:var(--ink); border-radius:8px; padding:6px 8px; }
+  /* vision */
+  .shot { position:relative; border-radius:10px; overflow:hidden; border:1px solid var(--line); background:#0b0f14; }
+  .shot img { display:block; width:100%; }
+  .ocr { position:absolute; border:1px solid rgba(60,255,150,.8); background:rgba(60,255,150,.07); }
+  .ocr.flagged { border-color:#FFB020; background:rgba(255,176,32,.12); }
+  .flag { border:1px solid #6b4b12; background:#1a1306; color:#ffd58a; border-radius:10px; padding:10px 12px; font-size:13px; margin-bottom:12px; }
+  .lines { font-family:Consolas, monospace; font-size:12.5px; padding-left:22px; margin:0; } .lines li { padding:3px 0; overflow-wrap:anywhere; }
+  .lines li.fl { color:#ffd58a; } .lines li span { color:var(--dim); margin-left:6px; font-size:11px; }
+  /* safety, settings */
+  .safety { grid-template-columns:minmax(0,1fr) 360px; grid-template-rows:auto minmax(0,1fr); }
+  .kcard { grid-column:1 / 3; display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
+  .kcard .k { width:64px; height:64px; border-radius:18px; border:1px solid #6a2028; background:#1a0a0d; display:grid; place-items:center; color:#ffb3bb; flex:none; }
+  .tier { display:grid; grid-template-columns:34px 1fr; gap:10px; padding:8px 0; border-top:1px solid var(--line); font-size:13px; }
+  .tier:first-of-type { border-top:0; } .tier b { font-size:12px; border-radius:7px; text-align:center; padding:2px 0; height:22px; }
+  .settings { grid-template-columns:repeat(auto-fit, minmax(min(420px,100%), 1fr)); }
+  .row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:center; padding:11px 0; border-top:1px solid var(--line); }
+  .row:first-of-type { border-top:0; } .row .l { color:var(--ink); } .row .h { color:var(--dim); font-size:12px; overflow-wrap:anywhere; }
+  .sw { width:44px; height:26px; border-radius:13px; background:#1a2a24; position:relative; border:1px solid #234536; cursor:pointer; padding:0; flex:none; }
+  .sw::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#7d93a1; transition:left .15s; }
+  .sw[aria-checked="true"] { background:#123a28; border-color:#2a6b4a; } .sw[aria-checked="true"]::after { left:21px; background:var(--green); }
+  .sw:disabled { opacity:.55; cursor:not-allowed; }
+  .dot { width:9px; height:9px; border-radius:50%; display:inline-block; }
+  iframe.swarm { width:100%; height:100%; border:0; border-radius:14px; background:#05070a; }
+  .toast { position:fixed; right:22px; bottom:80px; background:#1a0a0d; border:1px solid #5a2028; color:#ffd0d5; border-radius:10px; padding:10px 14px; font-size:13px; max-width:420px; display:none; }
+  .toast.show { display:block; }
+  @media (max-width: 1000px) { .home, .two, .safety { grid-template-columns:1fr; } .kcard { grid-column:auto; } .top .pill { display:none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="Workspaces">
+    <canvas class="logo" id="logo" aria-hidden="true"></canvas>
+    <button class="nav" data-ws="home" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 2.5 20.2 7.2v9.6L12 21.5 3.8 16.8V7.2z"/><circle cx="12" cy="12" r="3.2"/></svg>Home</button>
+    <button class="nav" data-ws="swarm" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 4v11l3-2.6L10 17l2-1-2-4.3h4z"/><path d="M14 9.5v8l2.2-1.9 1.5 3.1 1.4-.7-1.5-3.1h2.9z"/></svg>Swarm<span class="badge" id="b-swarm" hidden></span></button>
+    <button class="nav" data-ws="tasks" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h5M8 17h7"/></svg>Tasks<span class="badge" id="b-tasks" hidden></span></button>
+    <button class="nav" data-ws="memory" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3 19.8 7.5v9L12 21l-7.8-4.5v-9z"/><path d="M12 3v18M4.2 7.5 19.8 16.5M19.8 7.5 4.2 16.5"/></svg>Memory<span class="badge" id="b-memory" hidden></span></button>
+    <button class="nav" data-ws="vision" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>Vision</button>
+    <button class="nav" data-ws="safety" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 2.8 19.5 5.6v6.1c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V5.6z"/><path d="m8.8 12 2.3 2.3 4.3-4.6"/></svg>Safety<span class="badge" id="b-safety" hidden></span></button>
+    <button class="nav" data-ws="settings" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3 5.5 5.5"/></svg>Settings</button>
+    <span class="sp"></span>
+    <button class="killbtn" id="kill" type="button" aria-label="Kill switch" title="Kill switch (Ctrl+Alt+V)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>KILL</button>
+  </nav>
+
+  <div class="main">
+    <header class="top">
+      <canvas class="mini" id="mini" aria-hidden="true"></canvas>
+      <h1 id="title">Home</h1><span class="sub" id="subtitle"></span>
+      <span class="sp"></span>
+      <span class="pill ok" id="p-cloud"><span class="d"></span>Local only · cloud off</span>
+      <span class="pill" id="p-cap"><span class="d"></span>Screen not captured</span>
+      <span class="pill" id="p-conn"><span class="d"></span>connecting…</span>
+      <span class="state" id="statechip">● idle</span>
+    </header>
+
+    <div class="approval" id="approval" role="alertdialog" aria-labelledby="ap-p">
+      <div class="grow">
+        <div class="t" id="ap-t">Needs your approval · tier 2</div>
+        <div class="p" id="ap-p"></div>
+        <div class="m" id="ap-m"></div>
+      </div>
+      <span class="mono" id="ap-left" style="color:#ffd58a;font-size:13px"></span>
+      <button class="btn amber" id="ap-yes" type="button">Approve</button>
+      <button class="btn" id="ap-no" type="button">Deny</button>
+    </div>
+
+    <section class="content">
+      <!-- Home -->
+      <div class="ws" id="ws-home"><div class="grid home">
+        <div class="card stage">
+          <div class="chips" id="home-chips"></div>
+          <canvas id="hive" aria-label="Vyasa's state" role="img"></canvas>
+          <div class="say"><div class="st" id="home-state">idle</div><div class="q" id="home-q"></div></div>
+        </div>
+        <div class="card conv">
+          <h2>Conversation<span class="sp"></span><span class="muted" style="text-transform:none;letter-spacing:0">this session</span></h2>
+          <div class="msgs" id="msgs" aria-live="polite"><div class="empty" id="msgs-empty">Nothing yet. Say “Hey Vyasa”, press Ctrl+Space, or type below.</div></div>
+          <div class="sugg" id="sugg">
+            <button type="button">What's on my screen?</button><button type="button">What's on my to-do list?</button>
+            <button type="button">How's my RAM?</button><button type="button">Review my memories</button>
+          </div>
+        </div>
+      </div></div>
+
+      <!-- Swarm -->
+      <div class="ws" id="ws-swarm" hidden><iframe class="swarm" id="swarm-frame" title="Swarm view"></iframe></div>
+
+      <!-- Tasks -->
+      <div class="ws" id="ws-tasks" hidden><div class="grid two">
+        <div class="card">
+          <h2>Tasks<span class="sp"></span><span class="tabs" id="task-tabs"><button type="button" data-f="active" class="on">Active</button><button type="button" data-f="recent">Recent</button><button type="button" data-f="failed">Failed</button></span></h2>
+          <table><thead><tr><th>Task</th><th>Owner</th><th>Status</th><th style="width:26%">Progress</th><th>Time</th><th><span hidden>Actions</span></th></tr></thead><tbody id="task-rows"></tbody></table>
+          <div class="empty" id="task-empty">No tasks here.</div>
+        </div>
+        <div class="card">
+          <h2>Timers</h2><div id="timers"><div class="empty">No timers running. Try “set a timer for 5 minutes for tea”.</div></div>
+          <h2 style="margin-top:22px">Limits</h2>
+          <div class="muted" style="font-size:13px">2 tasks at a time (timers don't count). Each tool call has a timeout; plans stop after 5 minutes. History: <span class="mono">data/tasks.jsonl</span></div>
+        </div>
+      </div></div>
+
+      <!-- Memory -->
+      <div class="ws" id="ws-memory" hidden><div class="grid two">
+        <div class="card" style="display:flex;flex-direction:column">
+          <h2>Memory<span class="sp"></span><span class="tabs" id="mem-tabs"><button type="button" data-k="" class="on">All</button><button type="button" data-k="semantic">Facts</button><button type="button" data-k="procedural">Routines</button><button type="button" data-k="episodic">Events</button></span></h2>
+          <label class="muted" for="mem-q" style="font-size:12px;margin-bottom:6px">Search</label>
+          <input class="search" id="mem-q" placeholder="Search your memories" autocomplete="off">
+          <div id="mem-list" style="margin-top:12px"></div>
+        </div>
+        <div class="card">
+          <h2>Waiting for your review<span class="sp"></span><span class="chip a" id="mem-pcount">0</span></h2>
+          <div id="mem-pending"><div class="empty">Nothing waiting.</div></div>
+          <h2 style="margin-top:20px">Never stored</h2>
+          <div class="muted" style="font-size:13px">Passwords, PINs, card and account numbers, one-time codes. Health, money, ID and belief facts wait here for your yes.</div>
+          <h2 style="margin-top:20px">Search and storage</h2>
+          <div class="row"><div><div class="l">Search</div><div class="h" id="mem-search">…</div></div><span class="chip" id="mem-on">…</span></div>
+          <div class="row"><div><div class="l">Stored on this PC</div><div class="h mono">data/memory.db</div></div><a class="btn sm" href="/memory/export" download>Export</a></div>
+        </div>
+      </div></div>
+
+      <!-- Vision -->
+      <div class="ws" id="ws-vision" hidden><div class="grid two">
+        <div class="card">
+          <h2><span id="vis-title">Last capture</span><span class="sp"></span><button class="btn sm" type="button" id="cap-win">Capture window</button><button class="btn sm" type="button" id="cap-scr">Capture screen</button></h2>
+          <div id="vis-shot"><div class="empty">No capture yet. Vyasa only looks when you ask, and the image is never saved unless you turn that on in Settings.</div></div>
+          <div class="muted" style="margin-top:10px;font-size:12px" id="vis-meta"></div>
+        </div>
+        <div class="card">
+          <h2>What Vyasa read</h2>
+          <div id="vis-flag"></div>
+          <ol class="lines" id="vis-lines"></ol>
+          <h2 style="margin-top:18px">Privacy</h2>
+          <div class="row"><div><div class="l">Capture only when asked</div><div class="h">A red pill shows every capture</div></div><span class="chip g">always</span></div>
+          <div class="row"><div><div class="l">Captures</div><div class="h" id="vis-store">…</div></div><span></span></div>
+          <div class="row"><div><div class="l">Always refused</div><div class="h" id="vis-refused">…</div></div><span></span></div>
+        </div>
+      </div></div>
+
+      <!-- Safety -->
+      <div class="ws" id="ws-safety" hidden><div class="grid safety">
+        <div class="card kcard">
+          <div class="k"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></div>
+          <div style="flex:1;min-width:240px"><div style="font-size:16px;color:var(--ink)" id="k-state">Kill switch · off</div><div class="muted">Stops speech, cancels every running task and plan, clears pending approvals, and blocks new actions until you press it again. Shortcut <span class="kbd" id="k-hot">Ctrl+Alt+V</span></div></div>
+          <button class="btn danger" type="button" id="kill2" style="padding:10px 18px">Press kill switch</button>
+        </div>
+        <div class="card">
+          <h2>Audit log<span class="sp"></span><span class="tabs" id="aud-tabs"><button type="button" data-f="" class="on">All</button><button type="button" data-f="refused">Refused</button><button type="button" data-f="approved">Approved</button><button type="button" data-f="agent">Agents</button></span></h2>
+          <table><thead><tr><th>Time</th><th>Action</th><th>By</th><th>Tier</th><th>Outcome</th><th>Detail</th></tr></thead><tbody id="aud-rows"></tbody></table>
+          <div class="empty" id="aud-empty">No entries yet.</div>
+        </div>
+        <div class="card">
+          <h2>How Vyasa decides</h2>
+          <div class="tier"><b style="background:#0c1d15;color:#9fe8c4">0</b><div>Reads only · runs at once<div class="muted" style="font-size:12px">time, status, reading the screen</div></div></div>
+          <div class="tier"><b style="background:#0c1a22;color:#bfefff">1</b><div>Reversible · runs and tells you<div class="muted" style="font-size:12px">open apps, volume, Save, notes</div></div></div>
+          <div class="tier"><b style="background:#1c1407;color:#ffd58a">2</b><div>Risky · asks first, bound to the exact action<div class="muted" style="font-size:12px" id="tier2-ttl">Delete, Send, OK, shutdown, closing apps</div></div></div>
+          <div class="tier"><b style="background:#1a0a0d;color:#ffb3bb">3</b><div>Never · refused<div class="muted" style="font-size:12px">passwords, payments, password managers</div></div></div>
+          <h2 style="margin-top:16px">Allowed folders</h2>
+          <div class="mono muted" style="font-size:12px;line-height:1.9" id="folders"></div>
+        </div>
+      </div></div>
+
+      <!-- Settings -->
+      <div class="ws" id="ws-settings" hidden><div class="grid settings">
+        <div class="card">
+          <h2>Models · on this PC<span class="sp"></span><button class="btn sm" type="button" id="m-refresh">Check again</button></h2>
+          <div id="models"></div>
+          <h2 style="margin-top:20px">Voice</h2>
+          <div id="voice"></div>
+        </div>
+        <div class="card">
+          <h2>Privacy</h2>
+          <div class="row"><div><div class="l">Local only</div><div class="h" id="lk-cloud"></div></div><button class="sw" type="button" role="switch" aria-label="Local only" aria-checked="true" disabled></button></div>
+          <div class="row"><div><div class="l">Memory</div><div class="h">Learn facts from chat (sensitive ones wait for review)</div></div><button class="sw" type="button" role="switch" aria-label="Memory" data-key="memory.enabled" aria-checked="false"></button></div>
+          <div class="row"><div><div class="l">Save screen captures</div><div class="h">Off: images are discarded after reading</div></div><button class="sw" type="button" role="switch" aria-label="Save screen captures" data-key="vision.save_captures" aria-checked="false"></button></div>
+          <div class="row"><div><div class="l">Computer control</div><div class="h">Clicking and typing in apps and Vyasa's browser</div></div><button class="sw" type="button" role="switch" aria-label="Computer control" data-key="computer.enabled" aria-checked="false"></button></div>
+          <div class="row"><div><div class="l">API</div><div class="h" id="lk-api"></div></div><button class="sw" type="button" role="switch" aria-label="API on this PC only" aria-checked="true" disabled></button></div>
+          <h2 style="margin-top:20px">About</h2>
+          <div class="row"><div><div class="l" id="about-v">Vyasa</div><div class="h" id="about-h"></div></div><span></span></div>
+        </div>
+      </div></div>
+    </section>
+
+    <footer class="cmd">
+      <form id="cmdform" autocomplete="off">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7d93a1" stroke-width="1.8" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        <label for="cmd" hidden>Command</label>
+        <input id="cmd" placeholder="Say “Hey Vyasa”, press Ctrl+Space, or type a command…" maxlength="500">
+        <button class="btn sm pri" type="submit">Send</button>
+      </form>
+      <span class="kbd">Ctrl K</span>
+    </footer>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="/shared/hive.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
+  function clear(n) { while (n.firstChild) n.removeChild(n.firstChild); return n; }
+  function api(url, method, body) {
+    return fetch(url, { method: method || 'GET', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.__status = r.status; return j; }); });
+  }
+  function toast(t) { var n = $('toast'); n.textContent = t; n.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(function () { n.classList.remove('show'); }, 4000); }
+  function ago(ts) { var s = Date.now() / 1000 - ts; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : Math.round(s / 86400) + ' days ago'; }
+  function dur(r) { if (!r.started) return '—'; var s = (r.finished || Date.now() / 1000) - r.started; return s < 1 ? Math.round(s * 1000) + ' ms' : s < 120 ? s.toFixed(1) + ' s' : Math.round(s / 60) + ' min'; }
+
+  // ---------- hives ----------
+  var big = VyasaHive.mount($('hive')), mini = VyasaHive.mount($('mini'));
+  VyasaHive.mount($('logo')).setState('idle');
+
+  // ---------- workspaces ----------
+  var NAMES = { home: 'Home', swarm: 'Swarm', tasks: 'Tasks', memory: 'Memory', vision: 'Vision', safety: 'Safety', settings: 'Settings' };
+  var current = 'home', loaders = {};
+  function show(ws) {
+    if (!NAMES[ws]) ws = 'home';
+    current = ws;
+    document.querySelectorAll('.nav').forEach(function (n) { n.classList.toggle('on', n.dataset.ws === ws); if (n.dataset.ws === ws) n.setAttribute('aria-current', 'page'); else n.removeAttribute('aria-current'); });
+    Object.keys(NAMES).forEach(function (k) { $('ws-' + k).hidden = k !== ws; });
+    $('title').textContent = NAMES[ws];
+    $('mini').style.visibility = ws === 'home' ? 'hidden' : 'visible';
+    if (loaders[ws]) loaders[ws]();
+    subtitle();
+    if (location.hash !== '#' + ws) history.replaceState(null, '', '#' + ws);
+  }
+  document.querySelectorAll('.nav').forEach(function (n) { n.onclick = function () { show(n.dataset.ws); }; });
+  window.addEventListener('hashchange', function () { show(location.hash.slice(1)); });
+  document.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('cmd').focus(); } });
+
+  // ---------- shared live state ----------
+  var tasks = {}, approval = null, runs = {}, memUsed = new Set(), memCounts = null, paused = false;
+  function subtitle() {
+    var active = Object.keys(tasks).map(function (k) { return tasks[k]; }).filter(function (t) { return t.status === 'queued' || t.status === 'running'; });
+    var timers = active.filter(function (t) { return t.kind === 'timer'; }).length;
+    var run = latestRun();
+    var s = { home: '', swarm: run ? (run.status === 'running' ? 'plan running · ' : 'last plan ' + run.status.replace('_', ' ') + ' · ') + run.steps.length + ' steps' : 'no plan yet',
+      tasks: active.length + ' active' + (timers ? ' · ' + timers + ' timer' + (timers > 1 ? 's' : '') : ''),
+      memory: memCounts ? (memCounts.active || 0) + ' memories · ' + (memCounts.pending || 0) + ' waiting for review' : '',
+      vision: 'on request only', safety: paused ? 'kill switch ON: all actions blocked' : 'audit log, approvals and the kill switch', settings: 'models, voice and privacy' }[current];
+    $('subtitle').textContent = s || '';
+    var b = $('b-tasks'); b.hidden = !active.length; b.textContent = active.length;
+    var pc = memCounts && memCounts.pending; var bm = $('b-memory'); bm.hidden = !pc; bm.textContent = pc || '';
+    var bs = $('b-safety'); bs.hidden = !approval; bs.textContent = '1';
+    var bw = $('b-swarm'); bw.hidden = !(run && /running|awaiting_approval/.test(run.status)); bw.textContent = '●';
+  }
+  function totals(c) {          // counts arrive as {kind: {status: n}}
+    var t = { active: 0, pending: 0 }; if (!c) return null;
+    Object.keys(c).forEach(function (k) { t.active += c[k].active || 0; t.pending += c[k].pending || 0; }); return t;
+  }
+  function latestRun() { var l = null; Object.keys(runs).forEach(function (k) { if (!l || runs[k].created > l.created) l = runs[k]; }); return l; }
+
+  // ---------- state ----------
+  var STATE_LABEL = { idle: 'idle', listening: 'listening', thinking: 'thinking', speaking: 'speaking', acting: 'acting', confirm: 'say confirm or cancel', error: 'error', muted: 'paused' };
+  function setState(s) {
+    big.setState(s); mini.setState(s);
+    var c = $('statechip'); c.textContent = '● ' + (s === 'confirm' ? 'confirm' : s === 'muted' ? 'paused' : s);
+    c.style.color = s === 'confirm' ? '#FFB020' : s === 'error' || s === 'muted' ? '#FF5D6C' : '#3CFF96';
+    $('home-state').textContent = STATE_LABEL[s] || s;
+  }
+
+  // ---------- conversation (home) ----------
+  var MAX_MSGS = 80;
+  function addMsg(kind, text, meta) {
+    $('msgs-empty').hidden = true;
+    var m = el('div', 'msg ' + kind, text);
+    if (meta) m.appendChild(el('div', 'muted', meta)).style.fontSize = '11px';
+    var box = $('msgs'); box.appendChild(m);
+    while (box.children.length > MAX_MSGS + 1) box.removeChild(box.children[1]);
+    box.scrollTop = box.scrollHeight;
+  }
+  var lastSay = null;
+  function onSay(text) {
+    if (lastSay && Date.now() - lastSay.t < 2500 && lastSay.node === $('msgs').lastChild) { lastSay.node.textContent += ' ' + text; lastSay.t = Date.now(); }
+    else { addMsg('vy', text); lastSay = { node: $('msgs').lastChild, t: Date.now() }; }
+  }
+  $('sugg').addEventListener('click', function (e) { if (e.target.tagName === 'BUTTON') send(e.target.textContent); });
+  function homeChips() {
+    var box = clear($('home-chips'));
+    Object.keys(tasks).map(function (k) { return tasks[k]; })
+      .filter(function (t) { return (t.status === 'running' || t.status === 'queued') && t.kind !== 'tool'; })
+      .slice(0, 4).forEach(function (t) {
+        var c = el('div', 'tchip'), r = el('div', 'r');
+        r.appendChild(el('span', null, t.title)); r.appendChild(el('span', 'mono muted', t.message || t.status));
+        c.appendChild(r);
+        if (t.progress != null) { var b = el('div', 'bar'); b.style.marginTop = '6px'; var i = el('i'); i.style.width = Math.round(t.progress * 100) + '%'; b.appendChild(i); c.appendChild(b); }
+        box.appendChild(c);
+      });
+  }
+
+  // ---------- approvals (global bar) ----------
+  var apTimer = null;
+  function onApproval(a) {
+    if (a.status === 'pending') approval = a;
+    else if (approval && (a.id === approval.id || a.status === 'cancelled')) approval = null;
+    var bar = $('approval');
+    bar.classList.toggle('show', !!approval);
+    clearInterval(apTimer);
+    if (approval) {
+      var agent = /^(Desktop|Browser|Notes|Research|System) agent: /.exec(approval.prompt || '');
+      $('ap-t').textContent = (agent ? agent[1] + ' agent needs' : 'Needs') + ' your approval · tier 2';
+      $('ap-p').textContent = agent ? approval.prompt.slice(agent[0].length) : approval.prompt;
+      var args = Object.keys(approval.args || {}).filter(function (k) { return k[0] !== '_'; }).map(function (k) { return k + '=' + String(approval.args[k]).slice(0, 60); });
+      $('ap-m').textContent = approval.tool + (args.length ? ' · ' + args.join(' · ') : '') + ' · bound to this exact action';
+      var end = Date.now() + (approval.expires_in || 30) * 1000;
+      var tick = function () { var s = Math.max(0, Math.round((end - Date.now()) / 1000)); $('ap-left').textContent = s + ' s'; if (!s) clearInterval(apTimer); };
+      tick(); apTimer = setInterval(tick, 500);
+    }
+    subtitle();
+  }
+  function decide(yes) {
+    if (!approval) return;
+    api('/approvals/' + encodeURIComponent(approval.id), 'POST', { decision: yes ? 'approve' : 'deny' }).then(function (r) { if (!r.ok) toast(r.error || 'That approval is no longer valid.'); });
+  }
+  $('ap-yes').onclick = function () { decide(true); };
+  $('ap-no').onclick = function () { decide(false); };
+
+  // ---------- capture / computer pills ----------
+  var capT = null;
+  function onCapture(e) {
+    var p = $('p-cap'); clearTimeout(capT);
+    if (e.status === 'start') { p.className = 'pill bad'; p.lastChild.textContent = 'Capturing ' + (e.scope || 'screen') + '…'; }
+    else { p.className = 'pill bad'; p.lastChild.textContent = 'Screen captured ' + new Date().toTimeString().slice(0, 5);
+      capT = setTimeout(function () { p.className = 'pill'; p.lastChild.textContent = 'Screen not captured'; }, 15000); }
+  }
+
+  // ---------- tasks ----------
+  var taskFilter = 'active';
+  function onTask(t) { tasks[t.id] = t; homeChips(); subtitle(); if (current === 'tasks') renderTasks(); }
+  loaders.tasks = function () { api('/tasks').then(function (d) { (d.active || []).concat(d.recent || []).forEach(function (t) { tasks[t.id] = t; }); renderTasks(); subtitle(); }); };
+  $('task-tabs').addEventListener('click', function (e) { if (!e.target.dataset.f) return; taskFilter = e.target.dataset.f; $('task-tabs').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === e.target); }); renderTasks(); });
+  function statusChip(s) { var cls = { running: 'g', queued: 'a', succeeded: 'g', failed: 'r', timed_out: 'r', cancelled: 'r' }[s] || ''; return el('span', 'chip ' + cls, s.replace('_', ' ')); }
+  function renderTasks() {
+    var all = Object.keys(tasks).map(function (k) { return tasks[k]; }).sort(function (a, b) { return b.created - a.created; });
+    var list = all.filter(function (t) {
+      var active = t.status === 'queued' || t.status === 'running';
+      return taskFilter === 'active' ? active : taskFilter === 'failed' ? /failed|timed_out/.test(t.status) : !active;
+    }).slice(0, 60);
+    var body = clear($('task-rows'));
+    $('task-empty').hidden = list.length > 0;
+    list.forEach(function (t) {
+      var tr = el('tr');
+      tr.appendChild(el('td', null, (t.parent_id ? '↳ ' : '') + t.title));
+      var own = t.kind === 'agent' ? 'agents' : t.owner === 'orchestrator' ? 'you' : t.owner;
+      var oc = el('td'); oc.appendChild(el('span', 'chip ' + (t.kind === 'agent' ? 'c' : ''), own)); tr.appendChild(oc);
+      var sc = el('td'); sc.appendChild(statusChip(t.status)); tr.appendChild(sc);
+      var pc = el('td');
+      if (t.progress != null) { var b = el('div', 'bar'), i = el('i'); i.style.width = Math.round(t.progress * 100) + '%'; b.appendChild(i); pc.appendChild(b); }
+      var msg = t.error || t.message; if (msg) pc.appendChild(el('div', 'muted', msg)).style.fontSize = '12px';
+      tr.appendChild(pc);
+      var tc = el('td', 'mono', dur(t)); tc.style.whiteSpace = 'nowrap'; tr.appendChild(tc);
+      var ac = el('td');
+      if (t.status === 'queued' || t.status === 'running') { var x = el('button', 'btn sm', 'Cancel'); x.type = 'button'; x.onclick = function () { api('/tasks/' + encodeURIComponent(t.id) + '/cancel', 'POST'); }; ac.appendChild(x); }
+      tr.appendChild(ac); body.appendChild(tr);
+    });
+    var tb = clear($('timers'));
+    var timers = all.filter(function (t) { return t.kind === 'timer' && (t.status === 'running' || t.status === 'queued'); });
+    if (!timers.length) tb.appendChild(el('div', 'empty', 'No timers running. Try “set a timer for 5 minutes for tea”.'));
+    timers.forEach(function (t) {
+      var row = el('div'); row.style.cssText = 'display:flex;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--line)';
+      var ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'); svg.setAttribute('width', '56'); svg.setAttribute('height', '56'); svg.setAttribute('viewBox', '0 0 56 56'); svg.setAttribute('aria-hidden', 'true');
+      var c1 = document.createElementNS(ns, 'circle'); [['cx', 28], ['cy', 28], ['r', 23], ['fill', 'none'], ['stroke', '#12201a'], ['stroke-width', 5]].forEach(function (a) { c1.setAttribute(a[0], a[1]); });
+      var c2 = document.createElementNS(ns, 'circle'); [['cx', 28], ['cy', 28], ['r', 23], ['fill', 'none'], ['stroke', '#3CFF96'], ['stroke-width', 5], ['stroke-linecap', 'round'], ['stroke-dasharray', 144.5], ['stroke-dashoffset', 144.5 * (t.progress || 0)], ['transform', 'rotate(-90 28 28)']].forEach(function (a) { c2.setAttribute(a[0], a[1]); });
+      svg.appendChild(c1); svg.appendChild(c2); row.appendChild(svg);
+      var info = el('div'); info.style.flex = '1';
+      info.appendChild(el('div', 'mono', t.message || '…')).style.cssText = 'font-size:20px;color:var(--ink)';
+      info.appendChild(el('div', 'muted', t.title)); row.appendChild(info);
+      var x = el('button', 'btn sm', 'Cancel'); x.type = 'button'; x.onclick = function () { api('/tasks/' + encodeURIComponent(t.id) + '/cancel', 'POST'); }; row.appendChild(x);
+      tb.appendChild(row);
+    });
+  }
+
+  // ---------- swarm ----------
+  loaders.swarm = function () { var f = $('swarm-frame'); if (!f.src) f.src = '/swarm?embed=1'; };
+  function onRun(r) { runs[r.id] = r; subtitle(); }
+
+  // ---------- memory ----------
+  var memKind = '', memQ = '', memT = null;
+  $('mem-tabs').addEventListener('click', function (e) { if (e.target.dataset.k == null) return; memKind = e.target.dataset.k; $('mem-tabs').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === e.target); }); loaders.memory(); });
+  $('mem-q').addEventListener('input', function () { clearTimeout(memT); memT = setTimeout(function () { memQ = $('mem-q').value.trim(); loaders.memory(); }, 250); });
+  var KIND = { semantic: 'fact', procedural: 'routine', episodic: 'event' };
+  function memCard(m, pending) {
+    var c = el('div', 'mem' + (pending ? ' pend' : '') + (memUsed.has(m.id) ? ' used' : ''));
+    var tx = el('span', 'tx', m.text); c.appendChild(tx);
+    var acts = el('span', 'acts');
+    function b(label, fn, cls) { var x = el('button', 'btn sm ' + (cls || ''), label); x.type = 'button'; x.onclick = fn; acts.appendChild(x); }
+    if (pending) b('Keep', function () { api('/memory/' + m.id + '/approve', 'POST').then(loaders.memory); }, 'pri');
+    if (m.kind !== 'episodic') b('Edit', function () {
+      var inp = el('input'); inp.value = m.text; inp.setAttribute('aria-label', 'Edit memory'); c.replaceChild(inp, tx); inp.focus();
+      inp.onkeydown = function (e) {
+        if (e.key === 'Escape') loaders.memory();
+        if (e.key === 'Enter' && inp.value.trim() && inp.value.trim() !== m.text) api('/memory/' + m.id, 'PATCH', { text: inp.value.trim() }).then(function (r) { if (r.status === 'refused') toast(r.reason || 'Not saved.'); loaders.memory(); });
+      };
+    });
+    b(pending ? 'Discard' : 'Forget', function () { api('/memory/' + m.id, 'DELETE').then(loaders.memory); });
+    c.appendChild(acts);
+    var mt = el('div', 'mt');
+    mt.appendChild(el('span', 'chip ' + (m.kind === 'procedural' ? 'c' : ''), (m.subject === 'preference' ? 'preference' : KIND[m.kind] || m.kind)));
+    if (m.sensitivity !== 'normal') mt.appendChild(el('span', 'chip ' + (m.sensitivity === 'sensitive' ? 'a' : ''), m.sensitivity));
+    if (memUsed.has(m.id)) mt.appendChild(el('span', 'chip g', 'used in last answer'));
+    if (m.kind === 'procedural' && m.data && m.data.trigger) mt.appendChild(el('span', null, 'runs through the same safety checks'));
+    var right = el('span', null, ago(m.created) + (m.use_count ? ' · used ' + m.use_count + '×' : '')); right.style.marginLeft = 'auto'; mt.appendChild(right);
+    c.appendChild(mt);
+    return c;
+  }
+  loaders.memory = function () {
+    var url = '/memory?status=active&limit=100' + (memKind ? '&kind=' + memKind : '') + (memQ ? '&q=' + encodeURIComponent(memQ) : '');
+    Promise.all([api(url), api('/memory?status=pending&limit=50')]).then(function (rs) {
+      var a = rs[0], p = rs[1]; memCounts = totals(a.counts);
+      var items = (a.items || []).filter(function (m) { return !memKind || m.kind === memKind; });
+      var list = clear($('mem-list'));
+      if (!items.length) list.appendChild(el('div', 'empty', memQ ? 'No memories match “' + memQ + '”.' : 'No memories here yet. Try “remember that I prefer dark mode”.'));
+      items.forEach(function (m) { list.appendChild(memCard(m, false)); });
+      var pend = clear($('mem-pending')), pi = p.items || [];
+      $('mem-pcount').textContent = pi.length;
+      if (!pi.length) pend.appendChild(el('div', 'empty', 'Nothing waiting.'));
+      pi.forEach(function (m) { pend.appendChild(memCard(m, true)); });
+      $('mem-search').textContent = a.search === 'keyword + meaning' ? 'keyword + meaning (bge-small, on this PC)' : 'keyword (install fastembed for meaning search)';
+      var on = $('mem-on'); on.textContent = a.enabled ? 'on' : 'off'; on.className = 'chip ' + (a.enabled ? 'g' : 'r');
+      subtitle();
+    });
+  };
+
+  // ---------- vision ----------
+  function capture(scope) { api('/vision/capture', 'POST', { scope: scope }).then(function (r) { if (!r.ok) toast(r.error || 'Capture failed.'); }); }
+  $('cap-win').onclick = function () { capture('window'); };
+  $('cap-scr').onclick = function () { capture('screen'); };
+  loaders.vision = function () {
+    api('/vision/status').then(function (s) {
+      var pol = s.policy || {};
+      $('vis-store').textContent = pol.storage || '';
+      $('vis-refused').textContent = (pol.excluded_processes || []).slice(0, 8).join(', ') + ' · sign-in, payment, banking and private windows';
+    });
+  };
+  function onVision(e) {
+    var lines = (e.ocr && e.ocr.lines) || [], flags = e.flags || [], size = e.size || [1, 1];
+    var isFlagged = function (t) { var lt = t.toLowerCase(); return flags.some(function (f) { return lt.indexOf(String(f).toLowerCase()) >= 0; }); };
+    $('vis-title').textContent = 'Last capture · ' + (e.scope === 'screen' ? 'whole screen' : 'active window');
+    var box = clear($('vis-shot'));
+    if (e.preview) {
+      var wrap = el('div', 'shot'), img = el('img'); img.alt = 'What Vyasa captured'; img.src = 'data:image/jpeg;base64,' + e.preview; wrap.appendChild(img);
+      lines.forEach(function (l) { var b = l.box || [0, 0, 0, 0]; var o = el('i', 'ocr' + (isFlagged(l.text) ? ' flagged' : ''));
+        o.style.left = (b[0] / size[0] * 100) + '%'; o.style.top = (b[1] / size[1] * 100) + '%'; o.style.width = (b[2] / size[0] * 100) + '%'; o.style.height = (b[3] / size[1] * 100) + '%'; wrap.appendChild(o); });
+      box.appendChild(wrap);
+    }
+    var w = e.window || {};
+    $('vis-meta').textContent = 'Captured ' + new Date((e.ts || Date.now() / 1000) * 1000).toTimeString().slice(0, 8) + (w.title ? ' · “' + w.title + '”' : '') + ' · ' + ((e.ocr && e.ocr.engine) || 'OCR') + ' · ' + lines.length + ' lines' + (e.ocr && e.ocr.ms != null ? ' · ' + e.ocr.ms + ' ms' : '') + ' · image shown here only';
+    var fl = clear($('vis-flag'));
+    if (flags.length) fl.appendChild(el('div', 'flag', 'Some text tries to give instructions. Screen text is untrusted: it is shown and summarised, never acted on.'));
+    var ol = clear($('vis-lines'));
+    lines.forEach(function (l) { var li = el('li', isFlagged(l.text) ? 'fl' : null, l.text); if (l.confidence != null) li.appendChild(el('span', null, l.confidence.toFixed(2))); ol.appendChild(li); });
+    if (!lines.length) ol.appendChild(el('li', 'muted', 'No text found.'));
+    onCapture({ status: 'done' });
+  }
+
+  // ---------- safety ----------
+  var audFilter = '', audT = null;
+  $('aud-tabs').addEventListener('click', function (e) { if (e.target.dataset.f == null) return; audFilter = e.target.dataset.f; $('aud-tabs').querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === e.target); }); loadAudit(); });
+  function loadAudit() {
+    api('/audit').then(function (rows) {
+      if (!Array.isArray(rows)) return;
+      var body = clear($('aud-rows'));
+      var list = rows.slice().reverse().filter(function (r) {
+        var agent = /^\[agent /.test(r.detail || '');
+        return !audFilter || (audFilter === 'agent' ? agent : r.outcome === audFilter);
+      });
+      $('aud-empty').hidden = list.length > 0;
+      list.forEach(function (r) {
+        var tr = el('tr'), m = /^\[agent (\w+)\] /.exec(r.detail || '');
+        var t1 = el('td', 'mono', (r.ts || '').slice(11)); t1.style.whiteSpace = 'nowrap'; tr.appendChild(t1);
+        var t2 = el('td', null, r.tool); t2.style.whiteSpace = 'nowrap'; tr.appendChild(t2);
+        var by = el('td'); by.appendChild(el('span', 'chip', m ? m[1] : r.remote ? 'remote' : 'you')); tr.appendChild(by);
+        tr.appendChild(el('td', null, r.tier));
+        var oc = el('td'); oc.appendChild(el('span', 'chip ' + ({ done: 'g', approved: 'a', refused: 'r', failed: 'r', declined: '', unverified: 'a' }[r.outcome] || ''), r.outcome)); tr.appendChild(oc);
+        tr.appendChild(el('td', 'muted', (m ? r.detail.slice(m[0].length) : r.detail || '').replace(/, verified=None\)/, ')').replace(/verified=True\)/, 'verified)').replace(/verified=False\)/, 'not confirmed)')));
+        body.appendChild(tr);
+      });
+    });
+  }
+  loaders.safety = function () {
+    loadAudit();
+    api('/safety').then(function (s) {
+      paused = !!s.paused; killUi();
+      var f = clear($('folders')); (s.folders || []).forEach(function (x) { f.appendChild(el('div', null, x)); });
+      $('k-hot').textContent = (s.kill_hotkey || 'ctrl+alt+v').toUpperCase().replace(/\+/g, '+');
+      $('tier2-ttl').textContent = 'Delete, Send, OK, shutdown, closing apps · valid ' + (s.approval_ttl_s || 30) + ' s';
+    });
+  };
+  function killUi() {
+    $('kill').classList.toggle('on', paused);
+    $('k-state').textContent = 'Kill switch · ' + (paused ? 'ON: all actions blocked' : 'off');
+    $('kill2').textContent = paused ? 'Resume Vyasa' : 'Press kill switch';
+    subtitle();
+  }
+  function kill() { api('/kill', 'POST').then(function (r) { paused = !!r.paused; killUi(); }); }
+  $('kill').onclick = kill; $('kill2').onclick = kill;
+
+  // ---------- settings ----------
+  function row(parent, label, hint, right) {
+    var r = el('div', 'row'), l = el('div'); l.appendChild(el('div', 'l', label)); if (hint) l.appendChild(el('div', 'h', hint));
+    r.appendChild(l); r.appendChild(right || el('span')); parent.appendChild(r);
+  }
+  function renderSettings(s) {
+    document.querySelectorAll('.sw[data-key]').forEach(function (b) { b.setAttribute('aria-checked', String(!!s.toggles[b.dataset.key])); });
+    $('lk-cloud').textContent = s.locked['cloud.enabled'] ? 'Cloud is ON in settings.yaml: every request still needs your approval' : 'No cloud calls. ' + s.locked_why['cloud.enabled'];
+    $('lk-api').textContent = s.locked.api + ' · this PC only · ' + s.locked_why['api.host'];
+    $('about-v').textContent = 'Vyasa ' + s.version;
+    $('about-h').textContent = 'Desktop app · ' + s.tools + ' tools · ' + s.agents + ' agents · data in ' + s.data_dir;
+    var v = clear($('voice')), vo = s.voice;
+    row(v, 'Wake word', '“Hey Vyasa” model ' + vo.wake_word, el('span', 'chip ' + (/not/.test(vo.wake_word) ? 'a' : 'g'), /not/.test(vo.wake_word) ? 'push-to-talk' : 'on'));
+    row(v, 'Push to talk', 'Hold or press to speak', el('span', 'kbd', String(vo.push_to_talk || '').toUpperCase()));
+    row(v, 'Speech recognition', 'whisper.cpp ' + vo.stt, el('span'));
+    row(v, 'Voice', 'Piper ' + vo.tts, el('span'));
+    row(v, 'Follow-up window', 'Keep listening after a reply', el('span', 'mono', vo.follow_up_s + ' s'));
+  }
+  function renderModels(h, s) {
+    var box = clear($('models')), loc = (h && h.local) || {};
+    [['agent', 'conversation and plans'], ['router', 'command router']].forEach(function (k) {
+      var name = s.models[k[0]], have = (loc.models || []).indexOf(name) >= 0;
+      var d = el('span', 'dot'); d.style.background = loc.ok === false ? '#FF5D6C' : have ? '#3CFF96' : '#FFB020';
+      var r = el('div', 'row'); r.style.gridTemplateColumns = '14px minmax(0,1fr) auto';
+      r.appendChild(d); var l = el('div'); l.appendChild(el('div', 'l', name)); l.appendChild(el('div', 'h', k[1] + ' · ' + s.models.base_url)); r.appendChild(l);
+      r.appendChild(el('span', 'chip ' + (loc.ok === false ? 'r' : have ? 'g' : 'a'), loc.ok === false ? 'server down' : have ? 'available' : 'missing'));
+      box.appendChild(r);
+    });
+    if (loc.ok === false) box.appendChild(el('div', 'muted', 'llama-swap isn’t answering (' + (loc.error || 'no reply') + '). Rule-based commands still work.')).style.fontSize = '12px';
+    else if (loc.latency_ms != null) box.appendChild(el('div', 'muted', 'Checked in ' + loc.latency_ms + ' ms')).style.fontSize = '12px';
+  }
+  var settingsCache = null;
+  loaders.settings = function () {
+    api('/settings').then(function (s) { settingsCache = s; renderSettings(s); return api('/models/health').then(function (h) { renderModels(h, s); }); });
+  };
+  $('m-refresh').onclick = loaders.settings;
+  document.querySelectorAll('.sw[data-key]').forEach(function (b) {
+    b.onclick = function () {
+      var next = b.getAttribute('aria-checked') !== 'true';
+      api('/settings', 'PATCH', { key: b.dataset.key, value: next }).then(function (r) { if (r.ok) renderSettings(r); else toast(r.error || 'Not changed.'); });
+    };
+  });
+
+  // ---------- commands ----------
+  function send(text) {
+    text = (text || '').trim(); if (!text) return;
+    api('/command', 'POST', { text: text }).then(function (r) { if (r.__status === 409) toast('Vyasa is busy with the last request. Try again in a moment.'); else if (!r.ok) toast(r.error || 'Not sent.'); });
+  }
+  $('cmdform').onsubmit = function (e) { e.preventDefault(); send($('cmd').value); $('cmd').value = ''; };
+
+  // ---------- live events ----------
+  function connect() {
+    var ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    var p = $('p-conn');
+    ws.onopen = function () { p.className = 'pill ok'; p.lastChild.textContent = 'connected'; api('/approvals').then(function (l) { if (Array.isArray(l) && l.length) onApproval(l[l.length - 1]); }); };
+    ws.onclose = function () { p.className = 'pill bad'; p.lastChild.textContent = 'offline'; setState('muted'); setTimeout(connect, 1500); };
+    ws.onmessage = function (m) {
+      var e; try { e = JSON.parse(m.data); } catch (x) { return; }
+      switch (e.type) {
+        case 'state': setState(e.state); if (e.state === 'muted') { paused = true; killUi(); } else if (paused && e.state === 'idle') { paused = false; killUi(); } break;
+        case 'level': big.setLevel(e.level); mini.setLevel(e.level); break;
+        case 'heard': addMsg('you', e.text); $('home-q').textContent = '“' + e.text + '”'; lastSay = null; break;
+        case 'say': onSay(e.text); break;
+        case 'action':
+          if (e.status === 'done' || e.status === 'unverified') addMsg('act', e.tool.replace(/_/g, ' ') + (e.by && e.by !== 'user' ? ' · ' + e.by + ' agent' : '') + (e.status === 'unverified' ? ' · not confirmed' : ''));
+          if (current === 'safety') { clearTimeout(audT); audT = setTimeout(loadAudit, 300); }
+          break;
+        case 'log': addMsg('bad', e.text); break;
+        case 'approval': onApproval(e); break;
+        case 'task': onTask(e); break;
+        case 'agent_run': delete e.type; onRun(e); break;
+        case 'capture': onCapture(e); break;
+        case 'vision': onVision(e); break;
+        case 'memory': if (current === 'memory') loaders.memory(); break;
+        case 'memory_used': memUsed = new Set(e.items.map(function (i) { return i.id; })); addMsg('act', 'using memory: ' + e.items.map(function (i) { return i.text; }).join(' · ')); if (current === 'memory') loaders.memory(); break;
+        case 'settings': if (current === 'settings') loaders.settings(); break;
+      }
+    };
+  }
+  connect();
+  api('/memory?status=pending&limit=1').then(function (d) { memCounts = totals(d.counts); subtitle(); });
+  api('/safety').then(function (s) { paused = !!s.paused; killUi(); });
+  api('/tasks').then(function (d) { (d.active || []).concat(d.recent || []).forEach(function (t) { tasks[t.id] = t; }); homeChips(); subtitle(); });
+  api('/agents').then(function (d) { (d.runs || []).forEach(onRun); });
+  show(location.hash.slice(1) || 'home');
+})();
+</script>
+</body>
+</html>

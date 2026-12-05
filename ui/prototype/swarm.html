@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Vyasa swarm mode prototype</title>
+<style>
+  body { margin:0; background:#05070a; color:#9fb0c3; font-family:"Segoe UI",system-ui,sans-serif;
+    display:flex; flex-direction:column; align-items:center; padding:24px; }
+  canvas { width:min(100%, 1020px); aspect-ratio:680/420; border-radius:12px; background:#0b0f14; }
+  .bar { display:flex; gap:8px; margin-top:12px; align-items:center; }
+  button { background:transparent; color:#d8ffe9; border:1px solid #1b3a2a; border-radius:8px; padding:6px 12px; cursor:pointer; }
+</style>
+</head>
+<body>
+<canvas id="sw"></canvas>
+<div class="bar"><button id="rp">Replay</button><button id="sp">Speed 1×</button>
+<span>Prototype for Phase 9: four agents, one ghost cursor each, real mouse untouched.</span></div>
+<script>
+(function(){
+var cv=document.getElementById('sw'),c=cv.getContext('2d'),W=680,H=420,dpr=window.devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;c.scale(dpr,dpr);
+var COL=['#3CFF96','#4FD6FF','#FFB020','#FF6AD5'],NAMES=['Agent 1 · files','Agent 2 · git','Agent 3 · notes','Agent 4 · layout'];
+var S,speed=1;
+function ease(k){return k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;}
+function mk(){
+var st={t:0,phase:'intro',doneAt:0,files:[],folders:[],term:['PS C:\\projects>'],notes:[],wins:{vs:{x:200,y:240,w:250,h:118,t:'VS Code'},ch:{x:236,y:256,w:250,h:118,t:'Chrome'}},cnt:{f:0,g:0,n:0,l:0}};
+var ex=['pdf','png','zip','docx','jpg','pdf','zip','png'],fm={pdf:0,docx:0,png:1,jpg:1,zip:2};
+st.folders=[{x:32,y:172,n:0,t:'Docs'},{x:94,y:172,n:0,t:'Images'},{x:156,y:172,n:0,t:'Zips'}];
+for(var i=0;i<8;i++)st.files.push({x:32+(i%4)*46,y:70+Math.floor(i/4)*44,e:ex[i],f:fm[ex[i]],alive:1});
+var ag=[];for(var i=0;i<4;i++)ag.push({x:340,y:210,i:0,steps:[],done:0});
+var g=ag[0].steps;g.push({tx:60,ty:85,dur:.8});
+st.files.forEach(function(f){var fo=st.folders[f.f];g.push({tx:f.x+17,ty:f.y+14,dur:.32});g.push({tx:fo.x+24,ty:fo.y+14,dur:.45,carry:f,end:function(){f.alive=0;fo.n++;st.cnt.f++;}});});
+var cy=ag[1].steps;cy.push({tx:300,ty:80,dur:.8});
+function cmd(s,out,inc){cy.push({typ:' '+s,arr:st.term,win:240});cy.push({wait:1,dur:.45,end:function(){st.term.push(out);st.term.push('PS>');st.cnt.g+=inc;}});}
+cmd('git pull resolva','Already up to date.',1);cmd('git pull repopilot','3 files changed, 41(+)',1);cmd('git pull eventforge','Already up to date.',1);
+var am=ag[2].steps;am.push({tx:520,ty:80,dur:.8});
+['3 meetings today','2 PR reviews pending','Draft Phase 0 tasks','Back up the laptop'].forEach(function(l){am.push({start:function(){st.notes.push('• ');},typ:l,arr:st.notes,win:480,end:function(){st.cnt.n++;}});am.push({wait:1,dur:.35});});
+var pk=ag[3].steps;pk.push({wait:1,dur:1.2});pk.push({tx:236+60,ty:256+9,dur:.7});pk.push({tx:424+60,ty:236+9,dur:.8,carry:st.wins.ch,end:function(){st.cnt.l++;}});pk.push({tx:200+60,ty:240+9,dur:.6});pk.push({tx:20+60,ty:236+9,dur:.8,carry:st.wins.vs,end:function(){st.cnt.l++;}});
+st.ag=ag;return st;}
+function run(a,dt){if(a.i>=a.steps.length){a.done=1;return;}var s=a.steps[a.i];
+if(!s.init){s.init=1;s.t=0;s.sx=a.x;s.sy=a.y;if(s.start)s.start();if(s.carry){s.ox=a.x-s.carry.x;s.oy=a.y-s.carry.y;}if(s.typ){s.base=s.arr[s.arr.length-1];}}
+s.t+=dt;var k;
+if(s.typ){c.font='11px monospace';var n=Math.min(s.typ.length,Math.floor(s.t*16));var L=s.arr;L[L.length-1]=s.base+s.typ.slice(0,n);a.x=s.win+10+c.measureText(L[L.length-1]).width;a.y=40+30+(L.length-1)*15-4;k=n>=s.typ.length?1:0;}
+else{k=Math.min(1,s.t/s.dur);if(s.tx!==undefined){var e=ease(k);a.x=s.sx+(s.tx-s.sx)*e;a.y=s.sy+(s.ty-s.sy)*e;}if(s.carry){s.carry.x=a.x-s.ox;s.carry.y=a.y-s.oy;}}
+if(k>=1){if(s.end)s.end();a.i++;}}
+function win(x,y,w,h,t){c.fillStyle='#111820';c.strokeStyle='#2a3644';c.lineWidth=1;c.beginPath();c.roundRect(x,y,w,h,6);c.fill();c.stroke();c.fillStyle='#18222e';c.beginPath();c.roundRect(x,y,w,18,[6,6,0,0]);c.fill();c.fillStyle='#9fb0c3';c.font='11px sans-serif';c.fillText(t,x+8,y+13);}
+function cursor(x,y,col,lab){c.fillStyle=col;c.strokeStyle='#05070a';c.lineWidth=1.2;c.beginPath();c.moveTo(x,y);c.lineTo(x,y+16);c.lineTo(x+4.5,y+12.5);c.lineTo(x+8,y+19);c.lineTo(x+10.5,y+18);c.lineTo(x+7,y+11.5);c.lineTo(x+12,y+11.5);c.closePath();c.fill();c.stroke();
+c.font='10px sans-serif';var tw=c.measureText(lab).width;c.beginPath();c.roundRect(x+12,y+16,tw+10,15,7);c.fill();c.fillStyle='#05070a';c.fillText(lab,x+17,y+27);}
+function hex(x,y,r){c.beginPath();for(var k=0;k<6;k++){var u=k/6*Math.PI*2+Math.PI/6;c.lineTo(x+Math.cos(u)*r,y+Math.sin(u)*r);}c.closePath();}
+function draw(){c.fillStyle='#0b0f14';c.fillRect(0,0,W,H);
+c.fillStyle='#3CFF96';c.font='12px sans-serif';c.fillText('Vyasa swarm mode · 4 agents · '+S.t.toFixed(1)+' s',20,24);
+hex(650,20,9);c.strokeStyle='#3CFF96';c.stroke();
+win(20,40,200,170,'Downloads');S.folders.forEach(function(f){c.fillStyle='#2a2310';c.strokeStyle='#FFB020';c.beginPath();c.roundRect(f.x,f.y,48,28,4);c.fill();c.stroke();c.fillStyle='#FFD58A';c.font='10px sans-serif';c.fillText(f.t+' '+f.n,f.x+5,f.y+18);});
+win(240,40,220,170,'Terminal');c.save();c.beginPath();c.rect(240,58,220,152);c.clip();c.font='11px monospace';var off=Math.max(0,S.term.length-10);S.term.slice(off).forEach(function(l,i){c.fillStyle=l.indexOf('PS')===0?'#4FD6FF':'#9fb0c3';c.fillText(l,250,70+i*15);});c.restore();
+win(480,40,180,170,'Notes summary');c.font='11px monospace';c.fillStyle='#e8e2d0';S.notes.forEach(function(l,i){c.fillText(l,490,70+i*15);});
+c.fillStyle='#0e141b';c.fillRect(20,226,640,148);c.strokeStyle='#1c2632';c.setLineDash([4,4]);c.strokeRect(20,226,640,148);c.setLineDash([]);c.fillStyle='#5b6b7d';c.font='10px sans-serif';c.fillText('Desktop',26,368);
+var v=S.wins.vs,h=S.wins.ch;win(v.x,v.y,v.w,v.h,v.t);c.fillStyle='#2b3a4a';for(var i=0;i<5;i++)c.fillRect(v.x+10,v.y+28+i*15,60+((i*37)%110),5);win(h.x,h.y,h.w,h.h,h.t);c.fillStyle='#22303d';c.fillRect(h.x+10,h.y+28,h.w-20,12);c.fillRect(h.x+10,h.y+48,(h.w-20)*.6,40);
+S.files.forEach(function(f){if(!f.alive)return;c.fillStyle='#1b2733';c.strokeStyle='#4a5d72';c.beginPath();c.roundRect(f.x,f.y,34,28,3);c.fill();c.stroke();c.fillStyle='#c8d6e5';c.font='10px sans-serif';c.fillText(f.e,f.x+5,f.y+17);});
+var C=S.cnt,log=['Files '+C.f+'/8 sorted','Git '+C.g+'/3 pulled','Notes '+C.n+'/4 written','Layout '+C.l+'/2 placed'];c.font='11px sans-serif';log.forEach(function(l,i){c.fillStyle=COL[i];c.fillText('● '+l,20+i*165,398);});
+S.ag.forEach(function(a,i){cursor(a.x,a.y,COL[i],NAMES[i]);});
+if(S.phase==='outro'&&S.t-S.doneAt>1){c.fillStyle='rgba(5,7,10,.82)';c.beginPath();c.roundRect(170,180,340,48,10);c.fill();c.strokeStyle='#3CFF96';c.stroke();c.fillStyle='#e9fff3';c.font='13px sans-serif';c.textAlign='center';c.fillText('All 4 tasks done in '+S.doneAt.toFixed(1)+' s',340,200);c.fillStyle='#9fb0c3';c.font='11px sans-serif';c.fillText('Your own mouse was never touched',340,218);c.textAlign='left';}}
+function step(dt){S.t+=dt;
+if(S.phase==='intro'){S.ag.forEach(function(a,i){var u=i*Math.PI/2+S.t*2;a.x=340+Math.cos(u)*46;a.y=300+Math.sin(u)*30;});if(S.t>1.8)S.phase='work';}
+else if(S.phase==='work'){var all=1;S.ag.forEach(function(a){run(a,dt);if(!a.done)all=0;});if(all){S.phase='outro';S.doneAt=S.t;}}
+else{S.ag.forEach(function(a,i){var u=i*Math.PI/2+S.t*2,tx=340+Math.cos(u)*46,ty=300+Math.sin(u)*30;a.x+=(tx-a.x)*.08;a.y+=(ty-a.y)*.08;});if(S.t-S.doneAt>5)S=mk();}}
+S=mk();var last=0;function loop(ts){var dt=last?Math.min(.05,(ts-last)/1000):0;last=ts;step(dt*speed);draw();requestAnimationFrame(loop);}requestAnimationFrame(loop);
+document.getElementById('rp').onclick=function(){S=mk();};
+document.getElementById('sp').onclick=function(e){speed=speed===1?2:speed===2?3:1;e.target.textContent='Speed '+speed+'×';};
+})();
+</script>
+</body>
+</html>

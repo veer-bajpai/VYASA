@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Vyasa · tiling window manager style</title>
+<!-- Design reference: the app as a tiling desktop (Hyprland/i3 with a status bar), the 7 workspaces as numbered desktops. Static sample data. -->
+<style>
+  * { box-sizing:border-box; } body { margin:0; width:1440px; height:900px; overflow:hidden; font:13px/1.5 "DejaVu Sans Mono", "JetBrains Mono", monospace; color:#cdd6f4;
+    background:linear-gradient(135deg, #11111b 0%, #1e1e2e 55%, #181825 100%); }
+  .bar { position:absolute; left:10px; right:10px; top:8px; height:34px; background:rgba(17,17,27,.92); border-radius:10px; display:flex; align-items:center; padding:0 10px; gap:10px; border:1px solid #313244; }
+  .wsp { display:flex; gap:4px; } .wsp span { min-width:28px; height:24px; display:grid; place-items:center; border-radius:6px; color:#6c7086; padding:0 8px; }
+  .wsp span.on { background:#89b4fa; color:#11111b; font-weight:700; } .wsp span.u { color:#f9e2af; }
+  .bar .mid { flex:1; text-align:center; color:#a6adc8; } .mod { padding:2px 10px; border-radius:6px; background:#1e1e2e; } .g { color:#a6e3a1; } .y { color:#f9e2af; } .r { color:#f38ba8; } .b { color:#89b4fa; } .m { color:#cba6f7; } .d { color:#6c7086; }
+  .tile { position:absolute; background:rgba(30,30,46,.94); border:2px solid #313244; border-radius:12px; overflow:hidden; }
+  .tile.f { border-color:#89b4fa; box-shadow:0 0 0 1px #89b4fa44, 0 8px 30px rgba(0,0,0,.4); }
+  .tile .h { height:26px; display:flex; align-items:center; padding:0 12px; color:#6c7086; font-size:12px; border-bottom:1px solid #313244; gap:8px; }
+  .tile .c { padding:12px 14px; }
+  canvas { width:420px; height:420px; filter:hue-rotate(80deg) saturate(.8); display:block; margin:0 auto; }
+  .line { white-space:pre-wrap; } .p { color:#a6e3a1; } .cur { display:inline-block; width:8px; height:15px; background:#cdd6f4; vertical-align:-2px; }
+  .k { display:inline-block; width:90px; color:#89b4fa; }
+  .barx { display:inline-block; width:150px; height:8px; background:#313244; border-radius:4px; vertical-align:middle; overflow:hidden; } .barx i { display:block; height:100%; }
+</style></head><body>
+<div class="bar">
+  <div class="wsp"><span class="on">1 home</span><span class="u">2 swarm</span><span>3 tasks</span><span class="u">4 mem</span><span>5 vision</span><span>6 safety</span><span>7 cfg</span></div>
+  <div class="mid">vyasa — <span class="g">listening</span></div>
+  <span class="mod"><span class="b">󰍛</span> cpu 34%</span><span class="mod"><span class="m">󰘚</span> 5.1/8G</span><span class="mod g">● local</span><span class="mod y">⚠ 1 approval</span><span class="mod">12:41</span><span class="mod r">⏻ kill</span>
+</div>
+<div class="tile f" style="left:10px;top:52px;width:560px;height:838px"><div class="h">◆ vyasa:face</div><div class="c" style="display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:40px">
+  <canvas id="hive"></canvas>
+  <div style="font-size:20px;letter-spacing:.3em;color:#a6e3a1">LISTENING</div><div class="d">say “hey vyasa” · ctrl+space · local only</div></div></div>
+<div class="tile" style="left:580px;top:52px;width:850px;height:420px"><div class="h">◆ vyasa:conversation — zsh</div><div class="c">
+<div class="line"><span class="p">❯</span> what's on my to-do list?</div>
+<div class="line d">  You have 3, sir: call the bank, review the Resolva PR, and buy milk.</div>
+<div class="line"><span class="p">❯</span> read this error to me</div>
+<div class="line d">  [vision] window "PowerShell" · 5 lines · 41 ms · image discarded</div>
+<div class="line y">  [!] line 4 tries to give instructions: ignored</div>
+<div class="line d">  The build failed: the module fastembed isn't installed.</div>
+<div class="line"><span class="p">❯</span> click save, then click delete, then press ctrl+s</div>
+<div class="line d">  [plan] 3 steps · from your words</div>
+<div class="line g">  [✓] desktop  click "Save" · verified</div>
+<div class="line y">  [?] desktop  click "Delete" in Untitled - Notepad · tier 2 · approve? [y/N] 19s</div>
+<div class="line"><span class="p">❯</span> <span class="cur"></span></div></div></div>
+<div class="tile" style="left:580px;top:482px;width:420px;height:408px"><div class="h">◆ vyasa:tasks</div><div class="c">
+<div><span class="k">tea timer</span><span class="barx"><i style="width:26%;background:#a6e3a1"></i></span> 3:42</div>
+<div><span class="k">plan</span><span class="barx"><i style="width:66%;background:#89b4fa"></i></span> 2/3</div>
+<div style="margin-top:14px" class="d">recent</div>
+<div class="g">✓ open_app  VS Code   820ms</div><div class="g">✓ set_volume 30       64ms</div><div class="r">✗ explain_screen timed out</div></div></div>
+<div class="tile" style="left:1010px;top:482px;width:420px;height:408px"><div class="h">◆ vyasa:system — fetch</div><div class="c">
+<div class="b" style="font-weight:700">veer@vyasa</div><div class="d">──────────────</div>
+<div><span class="k">version</span>0.9.1</div><div><span class="k">brain</span>qwen-3b · qwen-0.5b</div><div><span class="k">voice</span>whisper base.en · piper</div>
+<div><span class="k">tools</span>41</div><div><span class="k">agents</span>5</div><div><span class="k">memories</span>42 · 1 to review</div><div><span class="k">network</span><span class="g">127.0.0.1 only</span></div><div><span class="k">cloud</span><span class="r">off</span></div>
+<div style="margin-top:10px">
+<span style="background:#f38ba8">   </span><span style="background:#fab387">   </span><span style="background:#f9e2af">   </span><span style="background:#a6e3a1">   </span><span style="background:#89b4fa">   </span><span style="background:#cba6f7">   </span></div></div></div>
+<script src="../../shared/hive.js"></script><script>VyasaHive.mount(document.getElementById('hive'), {transparent: true}).setState('listening');</script>
+</body></html>

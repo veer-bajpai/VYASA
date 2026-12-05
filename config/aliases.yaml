@@ -1,0 +1,28 @@
+# How you say an app -> what to launch on Windows.
+# "target" can be an executable on PATH, a full path, or a URI (ms-settings:, spotify:).
+# "process" is the process name used to close it.
+
+apps:
+  vs code:      {target: "code",           process: "Code.exe"}
+  code:         {target: "code",           process: "Code.exe"}
+  chrome:       {target: "chrome",         process: "chrome.exe"}
+  google chrome: {target: "chrome",        process: "chrome.exe"}
+  edge:         {target: "msedge",         process: "msedge.exe"}
+  notepad:      {target: "notepad",        process: "notepad.exe"}
+  calculator:   {target: "calc",           process: "CalculatorApp.exe"}
+  file explorer: {target: "explorer",      process: "explorer.exe"}
+  explorer:     {target: "explorer",       process: "explorer.exe"}
+  terminal:     {target: "wt",             process: "WindowsTerminal.exe"}
+  powershell:   {target: "powershell",     process: "powershell.exe"}
+  settings:     {target: "ms-settings:",   process: "SystemSettings.exe"}
+  task manager: {target: "taskmgr",        process: "Taskmgr.exe"}
+  spotify:      {target: "spotify:",       process: "Spotify.exe"}
+  word:         {target: "winword",        process: "WINWORD.EXE"}
+  excel:        {target: "excel",          process: "EXCEL.EXE"}
+
+# Folders Vyasa may open by name
+folders:
+  downloads: "~/Downloads"
+  documents: "~/Documents"
+  desktop:   "~/Desktop"
+  projects:  "~/Github projects"

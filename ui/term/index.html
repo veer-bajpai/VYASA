@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vyasa</title>
+<!-- The Vyasa desktop app, in the Horizon eDEX-UI theme (MIT; colours from the Horizon VS Code theme):
+     system and hive panels on the left, the terminal on the right. Ghostty's VT engine (ghostty-web,
+     WebAssembly) draws the terminal screen Vyasa streams over /term; the panels read the stats sent on
+     the same socket. This page opens no shell; every command goes through Vyasa's safety gateway. -->
+<style>
+  @font-face { font-family:"Gugi"; src:url("/vendor/fonts/gugi.woff2") format("woff2"); }
+  @font-face { font-family:"Roboto Light"; src:url("/vendor/fonts/roboto_light.woff2") format("woff2"); }
+  @font-face { font-family:"JetBrains Mono"; font-weight:400; src:url("/vendor/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
+  :root {
+    --bg:#1C1E26; --shell:#232530; --line:rgba(218,218,218,.28); --fg:#dadada; --dim:#6C6F93; --track:#2E303E;
+    --blue:#26BBD9; --teal:#21BFC2; --cyan:#59E1E3; --green:#29D398; --sat:#27D797; --magenta:#EE64AC;
+    --red:#E95678; --peach:#FAB795; --orange:#FAB38E;
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); overflow:hidden; font-family:"Roboto Light", "Segoe UI", sans-serif; }
+  .app { display:grid; grid-template-columns:minmax(250px,21vw) minmax(230px,19vw) minmax(0,1fr); gap:1.6vh; height:100vh; padding:1.2vh 1.2vh 1.2vh 1vh; }
+
+  /* eDEX section titles: a thin rule, a label at each end, tick marks at the corners */
+  .col { display:flex; flex-direction:column; min-width:0; min-height:0; gap:1.1vh; }
+  h3.title { position:relative; display:flex; justify-content:space-between; margin:0 0 .4vh; padding:.35vh .2vh .55vh;
+             font:400 1.2vh "Gugi", sans-serif; letter-spacing:.06vh; color:var(--fg); border-bottom:1px solid var(--line); text-transform:uppercase; }
+  h3.title::before, h3.title::after { content:""; position:absolute; bottom:-.55vh; width:1px; height:1.1vh; background:var(--fg); opacity:.6; }
+  h3.title::before { left:0; } h3.title::after { right:0; }
+  .mod { border-bottom:1px solid var(--line); padding:.4vh .4vh 1vh; }
+  .mod:last-child { border-bottom:0; }
+  .row { display:flex; justify-content:space-between; gap:1vh; }
+  .k { color:var(--fg); font-size:1.75vh; letter-spacing:.05vh; text-transform:uppercase; }
+  .ks { color:var(--dim); font-size:1.25vh; }
+  .v { font-size:1.9vh; color:var(--fg); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .vs { font-size:1.35vh; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cell { display:flex; flex-direction:column; gap:.3vh; min-width:0; }
+
+  #clock { font-size:5.6vh; letter-spacing:.4vh; text-align:center; padding:1.2vh 0 1.4vh; font-variant-numeric:tabular-nums; }
+  canvas.graph { width:100%; height:6.2vh; display:block; }
+  #mem { display:grid; grid-template-columns:repeat(40,1fr); gap:.32vh; padding:.8vh 0 .4vh; }
+  #mem i { aspect-ratio:1; border-radius:50%; background:var(--sat); opacity:1; }
+  #mem i.used { opacity:.2; }
+  table { width:100%; border-collapse:collapse; font-size:1.55vh; table-layout:fixed; }
+  td { padding:.35vh 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  td.n { text-align:right; color:var(--fg); width:18%; padding-left:1vh; }
+  td.o { color:var(--dim); width:26%; text-align:right; padding-left:1.2vh; }
+  .empty { color:var(--dim); font-size:1.4vh; padding:.6vh 0; }
+
+  .hivebox { position:relative; flex:1; min-height:22vh; display:grid; place-items:center; }
+  #hive { width:min(100%, 36vh); aspect-ratio:1; filter:brightness(1.9) saturate(1.25) drop-shadow(0 0 1.2vh rgba(33,191,194,.25)); }
+  .agent { display:flex; align-items:center; gap:1vh; font-size:1.6vh; padding:.35vh 0; }
+  .agent .dot { width:.9vh; height:.9vh; border-radius:50%; background:var(--dim); flex:none; }
+  .agent.busy .dot { background:var(--green); box-shadow:0 0 .8vh var(--green); }
+  .agent .st { margin-left:auto; color:var(--dim); font-size:1.3vh; }
+  .agent.busy .st { color:var(--green); }
+
+  .safety { margin-top:auto; }
+  .bar { height:.9vh; background:var(--track); margin-top:.8vh; }
+  .bar > b { display:block; height:100%; width:0; background:var(--red); transition:width .4s; }
+  .kill { font:400 1.25vh "Gugi", sans-serif; letter-spacing:.08vh; text-transform:uppercase; background:transparent; color:var(--red);
+          border:1px solid var(--red); padding:.7vh 1.2vh; cursor:pointer; margin-top:1vh; width:100%; }
+  .kill:hover { background:rgba(233,86,120,.12); }
+  .kill.on { background:var(--red); color:var(--bg); }
+
+  /* the terminal: Horizon's slanted tabs over the shell */
+  .term { display:flex; flex-direction:column; min-width:0; min-height:0; }
+  .tabs { display:flex; align-items:flex-end; gap:0; padding:0 2.2vh; height:4.6vh; user-select:none; }
+  .tab { position:relative; flex:1; min-width:0; height:3.6vh; border:0; padding:0; background:var(--bg); color:var(--fg); cursor:pointer;
+         font:400 1.45vh "Roboto Light", sans-serif; letter-spacing:.12vh; text-transform:uppercase; transform:skewX(-35deg);
+         border-right:.18vh solid rgba(218,218,218,.5); }
+  .tab:last-child { border-right:0; }
+  .tab > span { display:inline-block; transform:skewX(35deg); white-space:nowrap; }
+  .tab .n { color:var(--dim); margin-right:.6vh; }
+  .tab.on { background:var(--shell); color:var(--teal); transform:skewX(-35deg) scale(1.12); z-index:2; border-right-color:transparent; }
+  .tab.on .n { color:var(--teal); }
+  .tab .badge { color:var(--peach); margin-left:.6vh; }
+  .shell { position:relative; flex:1; min-height:0; background:var(--shell); border-radius:1.7vh 0 0 1.7vh; padding:1.4vh 1.2vh .8vh 1.8vh; }
+  #term { height:100%; min-height:0; }
+  #term canvas { display:block; }
+  .foot { display:flex; justify-content:space-between; font-size:1.25vh; color:var(--dim); padding:.5vh .6vh 0 1.8vh; }
+  .foot .d { display:inline-block; width:.8vh; height:.8vh; border-radius:50%; background:var(--red); margin-right:.6vh; }
+  .foot .d.on { background:var(--green); }
+  .msg { position:absolute; inset:0; display:grid; place-items:center; color:var(--dim); font-size:1.8vh; text-align:center; line-height:1.6; padding:2vh; }
+
+  @media (max-width:1100px) { .app { grid-template-columns:minmax(240px,28vw) minmax(0,1fr); } .col.hive { display:none; } }
+  @media (max-width:760px)  { .app { grid-template-columns:minmax(0,1fr); } .col.sys { display:none; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <section class="col sys" aria-label="System">
+    <h3 class="title"><span>Panel</span><span>System</span></h3>
+    <div class="mod"><div id="clock">--:--:--</div>
+      <div class="row">
+        <div class="cell"><span class="ks" id="year">----</span><span class="v" id="date">---</span></div>
+        <div class="cell"><span class="ks">Uptime</span><span class="v" id="up">--</span></div>
+        <div class="cell"><span class="ks">Mode</span><span class="v">local</span></div>
+        <div class="cell"><span class="ks">State</span><span class="v" id="state">--</span></div>
+      </div>
+    </div>
+    <div class="mod">
+      <div class="row"><div class="cell"><span class="ks">Brain</span><span class="vs" id="brain">--</span></div>
+        <div class="cell" style="text-align:right"><span class="ks">Version</span><span class="vs" id="ver">--</span></div></div>
+    </div>
+    <div class="mod">
+      <div class="row"><span class="k">CPU usage</span><span class="ks" id="cores">--</span></div>
+      <div class="row" style="align-items:center;margin-top:.6vh"><div class="cell" style="width:5vh"><span class="v" id="cpu">--</span><span class="ks">avg</span></div>
+        <canvas class="graph" id="cpug"></canvas></div>
+    </div>
+    <div class="mod">
+      <div class="row"><span class="k">Memory</span><span class="ks" id="ramtxt">--</span></div>
+      <div id="mem" aria-hidden="true"></div>
+    </div>
+    <div class="mod" style="flex:1;min-height:0;overflow:hidden">
+      <div class="row"><span class="k">Running tasks</span><span class="ks">task | progress | owner</span></div>
+      <table><tbody id="tasks"></tbody></table>
+    </div>
+  </section>
+
+  <section class="col hive" aria-label="Hive">
+    <h3 class="title"><span>Panel</span><span>Hive</span></h3>
+    <div class="mod">
+      <div class="row"><span class="k">Network status</span><span class="ks">loopback</span></div>
+      <div class="row" style="margin-top:.6vh">
+        <div class="cell"><span class="ks">State</span><span class="v" id="net">LOCAL</span></div>
+        <div class="cell"><span class="ks">API</span><span class="v" id="api" style="color:var(--teal)">--</span></div>
+        <div class="cell"><span class="ks">Cloud</span><span class="v" id="cloud">OFF</span></div>
+      </div>
+    </div>
+    <div class="mod hivebox">
+      <div class="row" style="position:absolute;top:.4vh;left:.4vh;right:.4vh"><span class="k">Hive view</span><span class="ks" id="hivest">idle</span></div>
+      <canvas id="hive" aria-hidden="true"></canvas>
+    </div>
+    <div class="mod">
+      <div class="row"><span class="k">Agents</span><span class="ks" id="memtxt">--</span></div>
+      <div id="agents"></div>
+    </div>
+    <div class="mod safety">
+      <div class="row"><span class="k">Safety gateway</span><span class="ks" id="gate">every action checked</span></div>
+      <div class="bar"><b id="gatebar"></b></div>
+      <button class="kill" id="kill" type="button" title="Kill switch (F9)">Kill switch · F9</button>
+    </div>
+  </section>
+
+  <section class="term" aria-label="Terminal">
+    <h3 class="title"><span>Terminal</span><span>Main shell</span></h3>
+    <nav class="tabs" aria-label="Views" id="tabs">
+      <button class="tab on" data-view="home" type="button"><span><span class="n">1</span>home</span></button>
+      <button class="tab" data-view="swarm" type="button"><span><span class="n">2</span>swarm</span></button>
+      <button class="tab" data-view="tasks" type="button"><span><span class="n">3</span>tasks</span></button>
+      <button class="tab" data-view="memory" type="button"><span><span class="n">4</span>memory<span class="badge" id="badge"></span></span></button>
+      <button class="tab" data-view="vision" type="button"><span><span class="n">5</span>vision</span></button>
+      <button class="tab" data-view="safety" type="button"><span><span class="n">6</span>safety</span></button>
+      <button class="tab" data-view="settings" type="button"><span><span class="n">7</span>settings</span></button>
+    </nav>
+    <div class="shell"><div id="term" role="application" aria-label="Vyasa terminal"></div><div class="msg" id="msg" hidden></div></div>
+    <div class="foot"><span><span class="d" id="dot"></span><span id="conn">connecting</span></span><span id="size"></span></div>
+  </section>
+</div>
+<script src="/shared/hive.js"></script>
+<script type="module">
+import { init, Terminal, FitAddon } from "/vendor/ghostty-web/ghostty-web.js";
+
+const $ = (id) => document.getElementById(id);
+const THEME = {                                   // Horizon (horizon-full.json, terminal section)
+  background: "#232530", foreground: "#dadada", cursor: "#E95678", cursorAccent: "#dadada", selectionBackground: "rgba(46,48,62,0.5)",
+  black: "#1C1E26", red: "#E95678", green: "#29D398", yellow: "#FAB795", blue: "#26BBD9", magenta: "#EE64AC", cyan: "#59E1E3",
+  white: "#dadada", brightBlack: "#6C6F93", brightRed: "#EC6A88", brightGreen: "#3FDAA4", brightYellow: "#FBC3A7",
+  brightBlue: "#3FC4DE", brightMagenta: "#F075B5", brightCyan: "#6BE4E6", brightWhite: "#ffffff",
+};
+const HIVE = { idle: [33,191,194], listening: [41,211,152], thinking: [38,187,217], speaking: [89,225,227],
+               acting: [238,100,172], confirm: [250,183,149], error: [233,86,120], muted: [108,111,147] };
+let ws = null, term = null, fit = null, hive = null;
+const cpuHist = [];
+
+function show(text) { const m = $("msg"); m.textContent = text; m.hidden = !text; }
+function setView(v) { document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.dataset.view === v)); }
+function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+function sendSize() { if (term) { send({ type: "resize", cols: term.cols, rows: term.rows }); $("size").textContent = term.cols + " × " + term.rows; } }
+function text(id, v) { const el = $(id); if (el && el.textContent !== String(v)) el.textContent = v; }
+const pad = (n) => String(n).padStart(2, "0");
+
+function tick() {
+  const d = new Date();
+  text("clock", pad(d.getHours()) + " : " + pad(d.getMinutes()) + " : " + pad(d.getSeconds()));
+  text("year", d.getFullYear());
+  text("date", d.toLocaleString("en", { month: "short" }).toUpperCase() + " " + d.getDate());
+}
+
+function memGrid() {
+  const g = $("mem");
+  for (let i = 0; i < 40 * 7; i++) g.appendChild(document.createElement("i"));
+}
+
+function drawGraph() {
+  const cv = $("cpug"), r = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== w * r) { cv.width = w * r; cv.height = h * r; }
+  const c = cv.getContext("2d");
+  c.setTransform(r, 0, 0, r, 0, 0);
+  c.clearRect(0, 0, w, h);
+  c.strokeStyle = "rgba(218,218,218,.12)"; c.lineWidth = 1;
+  for (let y = 1; y < 4; y++) { c.beginPath(); c.moveTo(0, y * h / 4); c.lineTo(w, y * h / 4); c.stroke(); }
+  if (cpuHist.length < 2) return;
+  c.strokeStyle = "#dadada"; c.lineWidth = 1.4; c.beginPath();
+  cpuHist.forEach((v, i) => { const x = w - (cpuHist.length - 1 - i) * (w / 59), y = h - 2 - (h - 4) * v / 100; i ? c.lineTo(x, y) : c.moveTo(x, y); });
+  c.stroke();
+}
+
+function fmtUp(s) {
+  if (s == null) return "--";
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return h ? h + ":" + pad(m) + ":" + pad(s % 60) : m + ":" + pad(s % 60);
+}
+
+function stats(s) {
+  const st = s.paused ? "paused" : s.state || "idle";
+  text("state", st.toUpperCase());
+  $("state").style.color = s.paused ? "var(--red)" : st === "confirm" ? "var(--peach)" : "var(--green)";
+  text("up", fmtUp(s.up));
+  text("ver", s.version ? "v" + s.version : "--");
+  text("brain", (s.models.agent || "qwen-3b") + " · " + (s.models.router || "qwen-0.5b"));
+  if (s.cpu != null) {
+    cpuHist.push(s.cpu); if (cpuHist.length > 60) cpuHist.shift();
+    text("cpu", Math.round(s.cpu) + "%"); text("cores", s.cores + " cores"); drawGraph();
+  }
+  if (s.ram) {
+    text("ramtxt", "using " + s.ram[0].toFixed(1) + " out of " + s.ram[1].toFixed(1) + " GiB");
+    const used = Math.round(s.ram[0] / s.ram[1] * 280);
+    $("mem").querySelectorAll("i").forEach((el, i) => el.classList.toggle("used", i < used));   // free slots glow (Horizon)
+  }
+  const tb = $("tasks");                                                     // text only: titles come from what you said
+  const rows = s.tasks.length ? s.tasks.map((t) => [t.title, t.progress != null ? Math.round(t.progress * 100) + "%" : (t.message || "…"), t.owner])
+                              : [["nothing running"]];
+  tb.replaceChildren(...rows.map((cells) => {
+    const tr = document.createElement("tr");
+    cells.forEach((v, i) => {
+      const td = document.createElement("td");
+      td.className = cells.length === 1 ? "empty" : ["", "n", "o"][i];
+      if (cells.length === 1) td.colSpan = 3;
+      td.textContent = v;
+      tr.appendChild(td);
+    });
+    return tr;
+  }));
+  text("api", s.api || "--");
+  text("cloud", s.cloud ? "ON" : "OFF");
+  $("cloud").style.color = s.cloud ? "var(--peach)" : "var(--red)";
+  text("hivest", st);
+  text("memtxt", s.memory + " memories" + (s.pending ? " · " + s.pending + " to review" : ""));
+  text("badge", s.pending ? "●" : "");
+  const box = $("agents");
+  if (box.children.length !== s.agents.length) box.replaceChildren(...s.agents.map(() => {
+    const row = document.createElement("div");
+    row.className = "agent";
+    for (const c of ["dot", "nm", "st"]) { const sp = document.createElement("span"); sp.className = c; row.appendChild(sp); }
+    return row;
+  }));
+  s.agents.forEach((a, i) => {
+    const el = box.children[i];
+    el.classList.toggle("busy", a.busy);
+    el.querySelector(".nm").textContent = a.name;
+    el.querySelector(".st").textContent = a.busy ? "working" : "idle";
+  });
+  text("gate", s.paused ? "kill switch ON" : s.approval ? "waiting for you" : "every action checked");
+  $("gatebar").style.width = s.paused ? "100%" : s.approval ? "60%" : "0";
+  $("kill").classList.toggle("on", !!s.paused);
+  if (hive) hive.setState(s.paused ? "muted" : st === "paused" ? "muted" : (HIVE[st] ? st : "idle"));
+}
+
+function connect() {
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/term");
+  ws.onopen = () => { $("dot").classList.add("on"); $("conn").textContent = "live"; show(""); sendSize(); term.focus(); };
+  ws.onclose = () => { $("dot").classList.remove("on"); $("conn").textContent = "offline"; setTimeout(connect, 1500); };
+  ws.onmessage = (e) => {
+    if (typeof e.data === "string" && e.data.charCodeAt(0) === 0) {          // control message
+      let c; try { c = JSON.parse(e.data.slice(1)); } catch (x) { return; }
+      if (c.view) setView(c.view);
+      if (c.paused != null) $("kill").classList.toggle("on", c.paused);
+      if (c.stats) stats(c.stats);
+      return;
+    }
+    term.write(e.data);
+  };
+}
+
+async function main() {
+  tick(); setInterval(tick, 1000); memGrid();
+  if (window.VyasaHive) hive = window.VyasaHive.mount($("hive"), { transparent: true, palette: HIVE, band: "89,225,227" });
+  try {
+    await Promise.all(['14px "JetBrains Mono"', '12px "Gugi"', '12px "Roboto Light"'].map((f) => document.fonts.load(f)));
+    await init();
+  } catch (err) {
+    show("The terminal engine couldn't start: " + (err && err.message || err));
+    return;
+  }
+  term = new Terminal({ fontFamily: '"JetBrains Mono", Consolas, monospace', fontSize: 14, theme: THEME,
+                        cursorStyle: "underline", cursorBlink: false, scrollback: 0, convertEol: false });
+  fit = new FitAddon();
+  term.loadAddon(fit);
+  term.open($("term"));
+  fit.fit();
+  term.onData((data) => send({ type: "input", data }));
+  window.addEventListener("resize", () => { fit.fit(); sendSize(); drawGraph(); });
+  document.addEventListener("visibilitychange", () => send({ type: document.hidden ? "pause" : "resume" }));
+  document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => { send({ type: "view", view: t.dataset.view }); setView(t.dataset.view); term.focus(); }));
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey && e.key >= "1" && e.key <= "7") { e.preventDefault(); document.querySelectorAll(".tab")[+e.key - 1].click(); }
+  });
+  $("kill").addEventListener("click", () => { send({ type: "input", data: "\x1b[20~" }); term.focus(); });
+  connect();
+}
+main();
+</script>
+</body>
+</html>
