@@ -138,3 +138,11 @@ code, .code { font-family: var(--mono); font-size: 13px; }
 .pill button svg { width: 17px; height: 17px; }
 .pill button:hover { color: #fff; } .pill button.on { background: #3a3c42; color: #fff; }
 .pill button.kill.on { background: var(--red); color: #200; }
+
+/* ---------- inside the native window: the window is exactly the island, its corners cut round by Windows ---------- */
+body.native { background: #000; }
+body.native #root { padding: 0; align-items: stretch; width: max-content; }
+body.native .island { box-shadow: none; border-radius: 0; width: max-content; }
+body.native.open #root { background: var(--bg); align-items: center; padding-bottom: 14px; }
+body.native .panel { border: 0; border-radius: 0; box-shadow: none; }
+body.native .nav { margin-top: 4px; }

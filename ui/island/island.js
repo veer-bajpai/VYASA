@@ -458,6 +458,7 @@ function renderNav() {
 }
 function render() {
   renderClosed();
+  document.body.classList.toggle("open", S.open);
   $("closed").hidden = S.open;
   $("panel").hidden = $("nav").hidden = !S.open;
   if (S.open) {
@@ -488,14 +489,18 @@ function fit() {
   const api_ = window.pywebview && window.pywebview.api;
   if (!api_ || !api_.resize) return;
   requestAnimationFrame(() => {
-    const target = S.open ? $("panel") : $("closed");
-    const w = Math.ceil(Math.max(target.offsetWidth, S.open ? $("nav").offsetWidth : 0)) + 24;
-    const h = Math.ceil($("root").offsetHeight) + 6;
-    const key = `${w}x${h}`;
-    if (key !== lastSize) { lastSize = key; api_.resize(w, h); }
+    // The native window is exactly the island's size; Python cuts its corners round (no background shows).
+    const box = (S.open ? $("root") : $("closed")).getBoundingClientRect();
+    const w = Math.ceil(S.open ? Math.max($("panel").offsetWidth, $("nav").offsetWidth) : box.width);
+    const h = Math.ceil(box.height);
+    const r = S.open ? 28 : 24;
+    const key = `${w}x${h}x${r}`;
+    if (key !== lastSize) { lastSize = key; api_.resize(w, h, r); }
   });
 }
-window.addEventListener("pywebviewready", () => { document.body.classList.remove("browser"); lastSize = ""; fit(); });
+window.addEventListener("pywebviewready", () => {
+  document.body.classList.remove("browser"); document.body.classList.add("native"); lastSize = ""; fit();
+});
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.open && !S.approval) closePanel(); });
 window.addEventListener("blur", () => { setTimeout(() => { if (!document.hasFocus() && S.open && !S.approval && window.pywebview) closePanel(); }, 350); });
 

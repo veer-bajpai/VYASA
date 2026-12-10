@@ -361,8 +361,8 @@ def test_island_window_stays_centred_and_clamped():
     api = desktop.IslandApi(1920)
     assert api.resize(400, 50) is False                   # no window yet
     api._window = Win()
-    api.resize(5000, 10)
-    assert api._window.calls == [("size", 900, 44), ("move", 510, 0)]
+    api.resize(5000, 10)                                  # off Windows: pywebview's resize and move
+    assert api._window.calls == [("size", 900, 32), ("move", 510, 0)]
     assert not [n for n in dir(api) if not n.startswith("_") and n != "resize"]   # the page can only resize
 
 
