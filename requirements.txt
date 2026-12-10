@@ -42,6 +42,7 @@ playwright>=1.40
 pywebview>=5.0 ; sys_platform == "win32"
 screen-brightness-control>=0.22 ; sys_platform == "win32"
 keyboard>=0.13.5 ; sys_platform == "win32"
+pyttsx3>=2.90 ; sys_platform == "win32"          # built-in Windows voice: the last voice fallback
 
 # Dev
 pytest>=8.0

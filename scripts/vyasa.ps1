@@ -2,8 +2,10 @@
 #   vyasa              the Kali terminal screen with the hive, in this window (voice + typing)
 #   vyasa text         the same, typing only (no microphone)
 #   vyasa app          the desktop app window (Ghostty)
+#   vyasa island       the island: a small bar at the top of the screen (voice + typing)
 #   vyasa web          voice mode, opens the app in your browser
 #   vyasa check        check models, microphone and tools
+#   vyasa wake-test    live wake-word meter, to tune the threshold
 #   vyasa bench        speed test
 #   vyasa help         this list
 # Extra options pass through, e.g.  vyasa app --text   or   vyasa -v
@@ -25,14 +27,15 @@ switch ($first.ToLower()) {
     { $_ -like "-*" }                    { & $Start --tui @args; break }      # vyasa --text, vyasa -v
     "text"                               { & $Start --tui --text @rest; break }
     { $_ -in @("app", "desktop") }       { & $Start --desktop @rest; break }
+    { $_ -in @("island", "bar") }        { & $Start --island @rest; break }
     { $_ -in @("web", "voice") }         { & $Start @rest; break }
-    { $_ -in @("check", "bench", "latency") } {
+    { $_ -in @("check", "bench", "latency", "wake-test") } {
         Set-Location $Root
         & $Python -m vyasa $first @rest
         break
     }
     { $_ -in @("help", "/?", "-h", "--help") } {
-        Get-Content $PSCommandPath | Select-Object -Skip 1 -First 8 | ForEach-Object { $_.TrimStart("#") }
+        Get-Content $PSCommandPath | Select-Object -Skip 1 -First 10 | ForEach-Object { $_.TrimStart("#") }
         break
     }
     default {

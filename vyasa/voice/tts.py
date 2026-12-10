@@ -50,6 +50,92 @@ class TTS:
                 yield ch.audio_int16_array, ch.sample_rate
 
 
+def clean_for_speech(text: str) -> str:
+    """Strip markdown, code, links, emoji and stray reasoning tags so the voice reads cleanly.
+    After jarvis (MIT, Muhammad / Theycallmeinsane)."""
+    import re
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+    text = re.sub(r"```.*?```", " (code omitted) ", text, flags=re.S)
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    text = re.sub(r"https?://\S+", "a link", text)
+    text = re.sub(r"\s?°\s?C\b", " degrees", text).replace("°", " degrees")
+    text = re.sub(r"(?<=\d)\s?%", " percent", text)
+    text = re.sub(r"[*_#>|~]+", "", text)
+    text = re.sub(r"^\s*[-•]\s+", "", text, flags=re.M)
+    text = re.sub(r"[\U0001F000-\U0001FAFF☀-➿]", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+class SapiTTS:
+    """The built-in Windows voice (pyttsx3), rendered to a temporary WAV so it plays through the same
+    interruptible speaker as Piper. The last fallback: Vyasa always has a voice on Windows."""
+
+    def __init__(self, rate: int = 185, voice: str | None = None):
+        self.rate = rate
+        self.voice_name = voice
+        self.engine = None
+
+    def load(self) -> None:
+        if self.engine is not None:
+            return
+        import pyttsx3
+        self.engine = pyttsx3.init()
+        self.engine.setProperty("rate", self.rate)
+        if self.voice_name:
+            for v in self.engine.getProperty("voices"):
+                if self.voice_name.lower() in v.name.lower():
+                    self.engine.setProperty("voice", v.id)
+                    break
+
+    def synth(self, text: str) -> Iterator[tuple[np.ndarray, int]]:
+        import tempfile
+        import wave
+        self.load()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "out.wav"
+            self.engine.save_to_file(text, str(path))
+            self.engine.runAndWait()
+            with wave.open(str(path)) as w:
+                rate, width = w.getframerate(), w.getsampwidth()
+                data = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16 if width == 2 else np.uint8)
+                if w.getnchannels() > 1:
+                    data = data.reshape(-1, w.getnchannels())[:, 0]
+        if width != 2:
+            data = ((data.astype(np.int16) - 128) * 256).astype(np.int16)
+        yield data.astype(np.int16), rate
+
+
+def build_tts(preset: str, length_scale: float = 1.0, configured_path: str | Path | None = None,
+              ensure=None, sapi_factory=SapiTTS):
+    """The voice for a preset, falling back preset -> the voice in settings.yaml -> the Windows voice, so
+    Vyasa always talks and the log says why. Returns (tts, preset actually used)."""
+    from . import presets as P
+    ensure = ensure or P.ensure
+    attempts: list[tuple[str, Path | None]] = []
+    if preset in P.PRESETS and P.PRESETS[preset]["piper"]:
+        attempts.append((preset, None))
+    if configured_path:
+        attempts.append(("configured", Path(configured_path)))
+    for label, path in attempts:
+        try:
+            path = path or ensure(label)
+            tts = TTS(path, length_scale)
+            tts.load()
+            used = label if label != "configured" else next(
+                (k for k in P.ORDER if P.voice_file(k) and P.voice_file(k).resolve() == Path(path).resolve()), "jarvis")
+            if used != preset:
+                log.warning("Voice: using %s instead of %s", used, preset)
+            return tts, used
+        except Exception as e:                       # missing file, no internet for the first download, bad file
+            log.warning("Voice %s unavailable: %s", label, e)
+    sapi = sapi_factory()
+    sapi.load()
+    if preset != "windows":
+        log.warning("Voice: using the built-in Windows voice instead of %s", preset)
+    return sapi, "windows"
+
+
 def tone(freqs: list[float], ms: int = 90, rate: int = 22050, volume: float = 0.18) -> np.ndarray:
     """A short soft chime made of consecutive tones."""
     parts = []

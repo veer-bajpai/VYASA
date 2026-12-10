@@ -18,9 +18,9 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-INCLUDE = ["vyasa/**/*.py", "vyasa/**/*.yaml", "ui/**/*.html", "ui/**/*.js", "ui/design-reference/*.png", "ui/vendor/**/*", "config/settings.yaml",
+INCLUDE = ["vyasa/**/*.py", "vyasa/**/*.yaml", "ui/**/*.html", "ui/**/*.js", "ui/**/*.css", "ui/design-reference/*.png", "ui/vendor/**/*", "config/settings.yaml",
            "config/aliases.yaml", "config/allowlists.yaml", "config/llama-swap.example.yaml", "scripts/*.ps1",
-           "scripts/*.py", "tests/**/*.py", "docs/*.md", "assets/*", "README.md", "requirements.txt",
+           "scripts/*.py", "tests/**/*.py", "docs/*.md", "assets/*", "README.md", "NOTICE.md", "requirements.txt",
            "pyproject.toml", ".gitignore"]
 FORBIDDEN = ["data/*", "models/*", "tools/*", ".venv/*", "*/__pycache__/*", "*.pyc", "config/settings.local.yaml",
              "config/llama-swap.yaml", "config/llama-swap.path", "*.env", ".env", "*.key", "*.pem"]

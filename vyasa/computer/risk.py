@@ -51,6 +51,21 @@ def click_tier(name: str, control_type: str = "") -> Tier:
     return Tier.REVERSIBLE
 
 
+def click_reason(name: str) -> str:
+    """Why a click is risky: "destructive" (send, delete, pay ...), "confirm-word" (OK, Yes, Continue ...) or ""."""
+    n = " ".join((name or "").lower().split())
+    if DESTRUCTIVE.search(n):
+        return "destructive"
+    return "confirm-word" if n in CONFIRM_WORDS else ""
+
+
+def keys_reason(keys: str) -> str:
+    k = norm_keys(keys)
+    if k in SAFE_KEYS:
+        return ""
+    return "enter" if k in ("enter", "ctrl+enter") else "keys"
+
+
 def keys_tier(keys: str) -> Tier:
     k = norm_keys(keys)
     if k in SAFE_KEYS:

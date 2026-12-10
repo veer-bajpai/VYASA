@@ -76,7 +76,13 @@ class Vyasa:
         from ..agents.runner import AgentRunner
         self.agents = AgentRunner(self, cfg.data_dir / "agent_runs.jsonl")
         self.ctx = ToolContext(cfg, self.bus, self.persona, self.tasks, self.vision, self.memory, self.retriever,
-                               self.computer)
+                               self.computer, llm=self.brain.llm)
+        from ..safety.autopilot import Autopilot
+        from .turns import TurnLog
+        self.autopilot = Autopilot(cfg.data_dir / "autopilot.json")
+        self.turns = TurnLog(cfg.data_dir / "turns.jsonl", self.bus)
+        self.ack_after_s = float(cfg.get("voice.ack_after_s", 2.5))
+        self.ack_phrase = str(cfg.get("voice.ack_phrase", "One moment."))
         self._session: list[dict] = []
         self._last_turn = 0.0
         self.session_gap_s = float(cfg.get("memory.session_gap_minutes", 10)) * 60
@@ -92,6 +98,8 @@ class Vyasa:
     # ---------- speaking ----------
     async def speak(self, text_or_stream, route: str = "") -> bool:
         stream = _one(self.persona.say(text_or_stream)) if isinstance(text_or_stream, str) else text_or_stream
+        if not isinstance(text_or_stream, str) and getattr(self.io, "wants_ack", False) and self.ack_after_s > 0:
+            stream = self._acked(stream)
 
         async def marked() -> AsyncIterator[str]:
             first = True
@@ -108,6 +116,26 @@ class Vyasa:
         if interrupted:
             await self.bus.emit("log", text="Interrupted.")
         return interrupted
+
+    async def _acked(self, stream: AsyncIterator[str]) -> AsyncIterator[str]:
+        """If the model hasn't produced its first sentence after a moment, say "One moment." so you know
+        you were heard (after jarvis)."""
+        it = stream.__aiter__()
+        first = asyncio.ensure_future(it.__anext__())
+        try:
+            done, _ = await asyncio.wait({first}, timeout=self.ack_after_s)
+            if not done and self.ack_phrase:
+                yield self.ack_phrase
+            try:
+                sentence = await first
+            except StopAsyncIteration:
+                return
+            yield sentence
+            async for sentence in it:
+                yield sentence
+        finally:
+            if not first.done():
+                first.cancel()
 
     async def _on_announce(self, event: dict) -> None:
         """Timers and other things Vyasa says on its own, when it's not mid-conversation."""
@@ -172,12 +200,20 @@ class Vyasa:
     async def handle(self, text: str, remote: bool = False) -> None:
         """One request, with an error boundary: an unexpected failure is logged, spoken
         plainly, and Vyasa returns to idle instead of crashing."""
+        self.turns.begin(text)
         try:
             await self._handle(text, remote)
+            turn = self.turns.end()
+            if turn is not None:
+                await self.bus.emit("turn", **turn)
         except asyncio.CancelledError:
+            self.turns.end("cancelled")
             raise
         except Exception:
             log.exception("Turn failed for %r", text)
+            turn = self.turns.end("failed")
+            if turn is not None:
+                await self.bus.emit("turn", **turn)
             await self.bus.emit("log", text="Something went wrong; details are in the console log.")
             try:
                 await self.state.set(State.ERROR)
@@ -271,6 +307,13 @@ class Vyasa:
                        requested_by: str = "user") -> StepOutcome:
         """The one gateway every action goes through, whoever asked (you or an agent).
         With announce=False (agent steps) results aren't spoken, but approvals still are."""
+        info: dict = {}
+        out = await self._run_tool(name, args, remote, announce, requested_by, info)
+        self.turns.step(name, out.status, out.say, info.get("app", ""), info.get("autopilot", False))
+        return out
+
+    async def _run_tool(self, name: str, args: dict, remote: bool, announce: bool, requested_by: str,
+                        info: dict) -> StepOutcome:
         tag = "" if requested_by == "user" else f"[agent {requested_by}] "
 
         def audit(tier, outcome, detail=""):
@@ -295,13 +338,20 @@ class Vyasa:
                 await self.state.set(State.ACTING, tool=name)
                 p = await tool.plan(self.ctx, **{k: v for k, v in args.items() if not k.startswith("_")})
                 call_tier, preview = p.tier, p.preview
+                info["app"] = getattr(p, "app", "") or ""
+                if int(call_tier) >= int(Tier.RISKY) and not self.safety.paused and self.autopilot.allows(name, p):
+                    call_tier, info["autopilot"] = Tier.REVERSIBLE, True      # a trusted app: no card for this
+                    tag += "[autopilot] "
+                if info["app"]:
+                    self.autopilot.note(info["app"], bool(info.get("autopilot")))
                 args = {**args, **(getattr(p, "args", None) or {}), "_pin": p.pin}   # resolved args, then the gate checks
                                                                                        # them; approval binds to this target
         except ToolError as e:
             audit(tool.tier, "refused", str(e))
             return await report(StepOutcome(False, "refused", str(e)))
         decision = self.safety.decide(tool, args, preview, call_tier)
-        await self.bus.emit("action", tool=name, args=args, tier=tool.tier, status="checking", by=requested_by)
+        await self.bus.emit("action", tool=name, args=args, tier=tool.tier, status="checking", by=requested_by,
+                            app=info.get("app", ""), autopilot=bool(info.get("autopilot")))
         if decision.action == "refuse":
             audit(tool.tier, "refused", decision.reason)
             return await report(StepOutcome(False, "refused", decision.reason))
@@ -395,7 +445,8 @@ class Vyasa:
                     self.running = False
                     break
                 await self.handle(text)
-                while self.io.supports_follow_up and not self.safety.paused:
+                while self.io.supports_follow_up and not self.safety.paused \
+                        and getattr(self.io, "follow_up_ok", lambda: True)():
                     await self.state.set(State.LISTENING)
                     self.latency.start_turn()
                     text = await self.io.listen(no_speech_timeout=self.follow_up_s)

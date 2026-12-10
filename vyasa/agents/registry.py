@@ -20,9 +20,9 @@ AGENTS: dict[str, AgentSpec] = {a.name: a for a in [
               tools=frozenset({"open_url", "web_search", "browse", "read_page", "close_browser", "click",
                                "type_text", "press_keys", "scroll"})),
     AgentSpec(name="notes", title="Notes", color="#ffc857",
-              description="Notes, to-dos, timers and memories.",
+              description="Notes, to-dos, timers, memories and text files.",
               tools=frozenset({"add_note", "add_todo", "list_todos", "complete_todo", "set_timer",
-                               "remember", "recall"})),
+                               "remember", "recall", "write_file"})),
     AgentSpec(name="research", title="Research", color="#c58cff",
               description="Reads the screen and pages and explains them. Read-only.",
               tools=frozenset({"read_screen", "explain_screen", "read_page", "recall", "list_windows"})),
@@ -34,7 +34,7 @@ AGENTS: dict[str, AgentSpec] = {a.name: a for a in [
 
 NEVER_DELEGATED = frozenset({"shutdown", "restart", "sleep_pc", "forget", "export_memory", "cancel_tasks",
                              "review_memories", "cancel_shutdown", "delete_file", "run_command", "end_app",
-                             "set_wireless"})
+                             "set_wireless", "switch_voice", "list_voices"})
 
 # Shared resources: steps holding the same lock run one at a time, whatever agent they belong to.
 UI_TOOLS = frozenset({"open_app", "close_app", "open_folder", "switch_to",

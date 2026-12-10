@@ -293,7 +293,10 @@ def test_horizon_theme_recolours_the_screen():
     assert braille(face().render(1, 100, 30)) > 100 and braille(face(home_hive=False).render(1, 100, 30)) == 0  # window: no hive
 
 
-def test_edex_panel_layout_in_big_terminals():
+def test_edex_panel_layout_in_big_terminals(monkeypatch):
+    # A fixed clock: at times made only of 1, 4, 5, 6 and 7 (like 14:17:56) no digit has the ┏━┓ top bar.
+    fixed = time.struct_time((2026, 12, 10, 12, 30, 8, 3, 344, 0))
+    monkeypatch.setattr("vyasa.tui.face.time.localtime", lambda *a: fixed)
     f = face()
     f.data["agents"] = [{"name": n} for n in ("desktop", "browser", "notes", "research", "system")]
     f.on_event({"type": "heard", "text": "add milk to my to-do list"})

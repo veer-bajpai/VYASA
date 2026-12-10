@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Callable
 
-_PREFIX = re.compile(r"^(hey |ok |okay )?(vyasa|vyas|via sa)[,.]?\s*|^(please|could you|can you|would you)\s+")
+_PREFIX = re.compile(r"^(hey |ok |okay )?(vyasa|vyas|via sa|jarvis)[,.]?\s*|^(please|could you|can you|would you)\s+")
 _SUFFIX = re.compile(r"\s*(please|for me|now|right now)$")
 
 WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
@@ -37,6 +37,16 @@ Rule = tuple[re.Pattern, str, Callable[[re.Match], dict]]
 NUM = r"(\d+|[a-z]+(?:[ -][a-z]+)*?)"
 
 RULES: list[Rule] = [
+    # voices (before "switch to <window>")
+    (re.compile(r"^(?:switch|change|go|turn)(?: back)? to (?:the |a |your )?(.+?) voice$|^(?:use|try) (?:the |a |your )?(.+?) voice$"
+                r"|^(?:speak|talk) (?:as|like|in) (?:the |a )?(.+?)(?: voice)?$"), "switch_voice",
+     lambda m: {"voice": next(g for g in m.groups() if g)}),
+    (re.compile(r"^(?:what|which) voices? (?:do you have|can you (?:do|use)|are there)$|^list (?:your |the )?voices$"),
+     "list_voices", lambda m: {}),
+    # "write a packing list for goa in notepad", "make a note called ideas: buy milk"
+    (re.compile(r"^(?:write|make|create|jot down) (?:me )?(?:a |an )?(.+?) (?:in|into|on|as) (?:a )?(?:notepad|new note|"
+                r"text file|new file|file|note)(?: called (.+))?$"), "write_file",
+     lambda m: {"about": m.group(1), "name": m.group(2) or "", "open": True}),
     (re.compile(rf"^(?:set |turn )?(?:the )?volume (?:to |at )?{NUM}(?: percent)?$"), "set_volume",
      lambda m: {"level": num(m.group(1))}),
     (re.compile(r"^(?:turn (?:it |the volume )?up|volume up|louder|increase (?:the )?volume)$"),

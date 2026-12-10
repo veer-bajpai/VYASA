@@ -49,11 +49,54 @@ def open_window(url: str) -> bool:
     return True
 
 
-def run(text_mode: bool, port: int, start_core, open_ui=None) -> int:
+class IslandApi:
+    """The only thing the island page may ask the native window: fit itself to the island. Sizes are
+    clamped and the window stays centred at the top of the main screen. (Attributes starting with _ are
+    not exposed to the page.)"""
+
+    def __init__(self, screen_width: int) -> None:
+        self._window = None
+        self._screen_width = screen_width
+
+    def resize(self, width, height) -> bool:
+        if self._window is None:
+            return False
+        w = int(max(220, min(900, float(width))))
+        h = int(max(44, min(900, float(height))))
+        self._window.resize(w, h)
+        self._window.move(int(max(0, (self._screen_width - w) / 2)), 0)
+        return True
+
+
+def open_island(url: str) -> bool:
+    """The island: a small frameless window, always on top, centred at the top of the screen, that grows
+    into the panel when you click it. Blocks until it's closed. False if pywebview isn't available."""
+    try:
+        import webview  # pywebview
+    except ImportError:
+        return False
+    try:
+        width = int(webview.screens[0].width) if webview.screens else 1920
+    except Exception:
+        width = 1920
+    api = IslandApi(width)
+    w, h = 360, 52
+    kwargs = dict(js_api=api, width=w, height=h, x=int((width - w) / 2), y=0, frameless=True, on_top=True,
+                  resizable=False, background_color="#000000", text_select=False, focus=True)
+    try:
+        win = webview.create_window("Vyasa", url, transparent=True, **kwargs)   # round corners where supported
+    except TypeError:
+        win = webview.create_window("Vyasa", url, **kwargs)
+    api._window = win
+    webview.start(private_mode=False)
+    return True
+
+
+def run(text_mode: bool, port: int, start_core, open_ui=None, path: str = "/app") -> int:
     """start_core(stop_event) runs Vyasa until stop_event is set. open_ui(url) shows the UI and
     blocks until it closes (default: the pywebview window; the terminal face passes its own)."""
     open_ui = open_ui or (lambda u: open_window(u))
-    url = f"http://127.0.0.1:{port}/app"
+    url = f"http://127.0.0.1:{port}{path}"
     if is_running(port):
         log.info("Vyasa is already running; opening a window.")
         if not open_ui(url):

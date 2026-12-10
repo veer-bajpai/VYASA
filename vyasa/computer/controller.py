@@ -17,7 +17,7 @@ from ..safety import Tier
 from ..vision.privacy import WindowInfo
 from .browser import BrowserController
 from .model import CLICKABLE, TYPABLE, ControlError, Element, best_match
-from .risk import click_tier, field_tier, keys_tier, norm_keys
+from .risk import click_reason, click_tier, field_tier, keys_reason, keys_tier, norm_keys
 from .windows_uia import UIABackend
 
 log = logging.getLogger("vyasa.computer")
@@ -28,6 +28,15 @@ class Plan:
     tier: Tier
     preview: str
     pin: str                     # fingerprint of the exact target; execution refuses if it changed
+    app: str = ""                # the app it happens in (process name, or "vyasa-browser"), for Autopilot
+    why: str = ""                # why it's risky: destructive, confirm-word, submit, enter, keys, xy
+
+
+BROWSER_APP = "vyasa-browser"
+
+
+def app_name(win) -> str:
+    return (getattr(win, "process", "") or "").lower().removesuffix(".exe") or (getattr(win, "title", "") or "").lower()
 
 
 class ComputerController:
@@ -43,6 +52,12 @@ class ComputerController:
         self.actions = 0
 
     # ---------- helpers ----------
+    async def _front_app(self) -> str:
+        try:
+            return app_name(await self._run(self.vision.window_fn))
+        except Exception:
+            return ""
+
     async def _run(self, fn, *a):
         return await asyncio.get_running_loop().run_in_executor(None, fn, *a)
 
@@ -93,11 +108,12 @@ class ComputerController:
             el = await self.browser.find(name, CLICKABLE)
             st = await self.browser.state()
             return Plan(click_tier(el.name), f"Click {el.label()} on {st.get('title') or 'the page'} in Vyasa's browser",
-                        el.fingerprint(st.get("url", "")))
+                        el.fingerprint(st.get("url", "")), BROWSER_APP, click_reason(el.name))
         win = await self._front()
         try:
             el = self._pick(name, await self._app_elements(win), CLICKABLE, f"“{win.title}”")
-            return Plan(click_tier(el.name), f"Click {el.label()} in “{win.title}”", el.fingerprint(win.title))
+            return Plan(click_tier(el.name), f"Click {el.label()} in “{win.title}”", el.fingerprint(win.title),
+                        app_name(win), click_reason(el.name))
         except ControlError as missing:
             box = await self._locate_text(name)          # fallback: where the words are on screen
             if box is None:
@@ -105,7 +121,7 @@ class ComputerController:
             x, y = box
             return Plan(Tier.RISKY, f"Click the words “{name}” at screen position {x},{y} in "
                                     f"“{win.title}” (found by reading the screen, not by control name)",
-                        f"xy:{x},{y}:{win.title}")
+                        f"xy:{x},{y}:{win.title}", app_name(win), "xy")
 
     async def click(self, name: str, where: str = "app", pin: str = "") -> dict:
         if where == "browser":
@@ -214,7 +230,8 @@ class ComputerController:
             tier = Tier.RISKY
         shown = text if len(text) <= 60 else text[:57] + "..."
         return Plan(tier, f"Type “{shown}” into {el.label()} in {label}" + (" and press Enter" if submit else ""),
-                    el.fingerprint(key))
+                    el.fingerprint(key), BROWSER_APP if where == "browser" else await self._front_app(),
+                    "submit" if submit else "")
 
     async def type_text(self, text: str, field: str = "", where: str = "app", submit: bool = False,
                         pin: str = "") -> dict:
@@ -246,9 +263,10 @@ class ComputerController:
             self._check_enabled()
             await self.browser.ready()
             st = await self.browser.state()
-            return Plan(keys_tier(k), f"Press {k.upper()} in Vyasa's browser", st.get("url", ""))
+            return Plan(keys_tier(k), f"Press {k.upper()} in Vyasa's browser", st.get("url", ""), BROWSER_APP, keys_reason(k))
         win = await self._front()
-        return Plan(keys_tier(k), f"Press {k.upper()} in “{win.title}”", f"win:{win.handle}:{win.title}")
+        return Plan(keys_tier(k), f"Press {k.upper()} in “{win.title}”", f"win:{win.handle}:{win.title}",
+                    app_name(win), keys_reason(k))
 
     async def press(self, keys: str, where: str = "app", pin: str = "") -> dict:
         k = norm_keys(keys)

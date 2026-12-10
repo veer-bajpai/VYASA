@@ -2,6 +2,8 @@
     python -m vyasa            voice mode (wake word / push-to-talk) + face at http://127.0.0.1:8765
     python -m vyasa --text     type commands instead of speaking (no audio needed)
     python -m vyasa desktop    the desktop app window (add --text to type instead of speaking)
+    python -m vyasa island     the island: a small bar at the top of the screen (add --text to type)
+    python -m vyasa wake-test  live wake-word score meter, to tune the threshold for your microphone
     python -m vyasa tui        the animated hex hive face in this terminal (add --text to type)
     python -m vyasa check      check models, llama-swap, audio devices
     python -m vyasa latency    p50 / p95 voice latency from your logged turns
@@ -133,8 +135,18 @@ async def _check() -> int:
         line(False, "llama-swap reachable", f"{cfg.get('llm.base_url')} ({e.__class__.__name__}); start llama-swap")
     voice = expand(cfg.get("voice.tts.voice_path"))
     line(voice.exists(), "Piper voice", str(voice))
-    wake = expand(cfg.get("voice.wake_word.model_path"))
-    line(True, "Wake word model", f"{wake} found" if wake.exists() else "not trained yet: push-to-talk only")
+    raw_wake = str(cfg.get("voice.wake_word.model_path", "hey_jarvis"))
+    if raw_wake.endswith((".onnx", ".tflite")):
+        wake = expand(raw_wake)
+        line(True, "Wake word model", f"{wake} found" if wake.exists() else "not trained yet: push-to-talk only")
+    else:
+        from .voice.wakeword import phrase_for
+        line(True, "Wake word", f"openWakeWord's built-in “{phrase_for(raw_wake)}” (downloads once)")
+    from .voice import presets
+    choice = presets.load_choice(cfg.data_dir, str(cfg.get("voice.preset", "jarvis")))
+    vf = presets.voice_file(choice)
+    line(True, f"Voice preset {choice}", "built-in Windows voice" if vf is None else
+         (str(vf) if vf.exists() else "not downloaded yet: downloads once when Vyasa starts"))
     for mod, label in (("pywhispercpp", "whisper.cpp (pywhispercpp)"), ("piper", "Piper TTS"),
                        ("openwakeword", "openWakeWord"), ("webrtcvad", "WebRTC VAD"),
                        ("sounddevice", "sounddevice")):
@@ -167,7 +179,7 @@ def _tui(tui_run, port: int) -> bool:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="vyasa", description="Vyasa, your local voice agent")
-    ap.add_argument("command", nargs="?", default="run", choices=["run", "desktop", "tui", "check", "latency", "bench"])
+    ap.add_argument("command", nargs="?", default="run", choices=["run", "desktop", "island", "tui", "check", "latency", "bench", "wake-test"])
     ap.add_argument("--text", action="store_true", help="type commands instead of speaking")
     ap.add_argument("--no-api", action="store_true", help="don't start the face / web server")
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -186,6 +198,14 @@ def main(argv: list[str] | None = None) -> None:
                                         if not isinstance(h, logging.StreamHandler) or isinstance(h, logging.FileHandler)]
         sys.exit(desktop.run(a.text, port, lambda stop: asyncio.run(_run(a.text, True, stop, headless=True)),
                              open_ui=lambda url: _tui(tui_run, port)))
+    if a.command == "wake-test":
+        from .voice.wake_test import run as wake_test
+        sys.exit(wake_test())
+    if a.command == "island":
+        from . import desktop
+        port = int(load_config().get("api.port", 8765))
+        sys.exit(desktop.run(a.text, port, lambda stop: asyncio.run(_run(a.text, True, stop)),
+                             open_ui=desktop.open_island, path="/island"))
     if a.command == "desktop":
         from . import desktop
         port = int(load_config().get("api.port", 8765))
@@ -202,9 +222,9 @@ def main(argv: list[str] | None = None) -> None:
 
 # ---------- the `vyasa` command ----------
 SHORT = {"": ["tui"], "tui": ["tui"], "terminal": ["tui"], "text": ["tui", "--text"], "app": ["desktop"],
-         "desktop": ["desktop"], "web": ["run"], "voice": ["run"], "check": ["check"], "bench": ["bench"],
+         "desktop": ["desktop"], "island": ["island"], "bar": ["island"], "web": ["run"], "wake-test": ["wake-test"], "voice": ["run"], "check": ["check"], "bench": ["bench"],
          "latency": ["latency"]}
-USAGE = "vyasa [text | app | web | check | bench | latency | help] [--text] [-v]"
+USAGE = "vyasa [text | app | island | web | check | wake-test | bench | latency | help] [--text] [-v]"
 
 
 def translate(args: list[str]) -> list[str] | None:

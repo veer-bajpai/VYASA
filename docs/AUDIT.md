@@ -481,3 +481,44 @@ settings, apps and windows; keep Vyasa's own browser.
 - Not yet run on Windows from here (no Windows in the build machine): dark mode, the radio switch, window
   snapping and Settings pages. Their logic is tested with stand-ins; the real calls need your PC.
 - Tests: tests/test_pc_control.py (43). 360 passed, three runs in a row.
+
+## v0.15.0: jarvis voice and wake word, urPal-style island (2026-12-10)
+
+Your choices: take the voice feature and wake word from jarvis (MIT, Muhammad / Theycallmeinsane) and the
+interface and way of working from urPal (GPL-3.0, Sh1fuIs); stay local; keep the Kali terminal and the app as
+they are, with the island alongside them; keep the green accent. Defaults taken where you didn't pick: "Hey Jarvis"
+now (swap to a trained "Hey Vyasa" later), the Jarvis voice.
+
+Licences: jarvis is MIT, so ideas and small pieces of its code (clean_for_speech, the voice presets, the wake-word
+tail filter, the wake-test meter, ducking) are reused with credit in NOTICE.md. urPal is GPL-3.0: none of its code
+is copied, so Vyasa's licence doesn't change. The island is written fresh, with urPal as the design reference.
+
+- Wake word (`vyasa/voice/wakeword.py`): openWakeWord's built-in "hey_jarvis" by default (works on 0.4 and 0.6+),
+  per-call threshold (stricter while music plays), the live score for the meter, cooldown. Loopback test here:
+  Piper (Alan voice) saying "Hey Jarvis" scored 0.98 to 0.99; two ordinary sentences and 300 frames of noise 0.00.
+- Barge-in (`vyasa/voice/io.py`): `barge_in.mode: wake` interrupts when you say the wake word (0.8), so Vyasa's own
+  voice on speakers can't cut itself off; `speech` keeps the old behaviour. Wake-word leftovers ("...vis, open
+  notepad") are dropped from what was heard. No follow-up listening while music plays.
+- Ducking (`vyasa/voice/media.py`): apps making sound go to 30% while Vyasa listens and talks and come back when
+  it's idle, only if you didn't change them yourself. Uses pycaw's audio meters (already a dependency), not new
+  packages. A no-op off Windows.
+- "One moment." (`core/orchestrator.py`): said when the model hasn't produced its first sentence after 2.5 s.
+- Voices (`vyasa/voice/presets.py`, `tools/voice.py`): Jarvis, Friday, Amy, Windows; "switch to the female voice";
+  downloaded once from rhasspy/piper-voices; chosen voice saved in data/voice.json; falls back to the configured
+  voice, then the Windows voice (pyttsx3). Tested here: Friday downloaded (63 MB) and spoke.
+- `write_file` (`tools/files.py`): writes .txt/.md/... notes in allowed folders; with `about`, Qwen 3B writes the
+  text in the plan step so the approval shows the exact words. New file: tier 1. Changing an existing file: tier 2
+  with Old / New on the island, a backup in data/file-backups, and pinned to the file's size and date. Scripts and
+  program files are refused.
+- Autopilot (`safety/autopilot.py`): trusted apps skip only Enter / submit and OK / Yes / Continue / Apply. Never
+  destructive clicks, coordinate clicks, closing keys, commands, files, settings, power or memory; the kill switch
+  is checked first. Every Autopilot action is tagged `[autopilot]` in the audit log.
+- Task history (`core/turns.py`): one row per request in data/turns.jsonl, steps and outcome, redacted.
+- The island (`ui/island`, `api/island.py`, `desktop.open_island`): states, Home, steps, approval cards with
+  previews, History with Run again, Library with the voice picker and the wake-word meter, Autopilot. No inline
+  scripts (CSP 'self'), no HTML from data, private reads same-origin only. The native window exposes one function,
+  `resize`, clamped to 220-900 x 44-900 and kept centred at the top.
+- Tests: tests/test_island.py (43, plus one real-browser test that needs Playwright's Chromium). Here: 299 passed,
+  10 skipped; the only failures are the packaging and vendored-engine tests that need ui/vendor and pyproject.toml,
+  which weren't in the upload and are untouched. Also driven by hand in Chrome against a live Vyasa: open, type,
+  answer, History, Library, Autopilot, a file change approved from the island and written to disk; no page errors.

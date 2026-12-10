@@ -174,13 +174,14 @@ async def test_app_in_a_real_browser(cfg, bus, local_file, chromium):
                 await pg.click(f".nav[data-ws='{ws}']")
                 assert await pg.is_visible(f"#ws-{ws}")
             await pg.click("button[data-key='vision.save_captures']")
-            await pg.wait_for_function("document.querySelector(\"button[data-key='vision.save_captures']\").getAttribute('aria-checked') === 'true'")
+            # selector waits, not wait_for_function: the page's CSP (no eval) blocks Playwright's string predicates
+            await pg.wait_for_selector("button[data-key='vision.save_captures'][aria-checked='true']")
             assert v.vision.policy.save_captures is True
             await pg.fill("#cmd", "add milk to my to-do list")
             await pg.press("#cmd", "Enter")
             await pg.wait_for_selector(".msg.vy", state="attached")      # the reply lands on Home
             await pg.click("#kill")
-            await pg.wait_for_function("document.getElementById('kill').classList.contains('on')")
+            await pg.wait_for_selector("#kill.on")
             assert v.safety.paused is True and errors == []
             await b.close()
     finally:

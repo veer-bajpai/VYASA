@@ -72,7 +72,8 @@ def local_hosts(port: int) -> set[str]:
 
 
 MAX_BODY_BYTES = 64 * 1024      # every request body Vyasa accepts is small (commands, memories, settings)
-PAGES = {"/": FACE, "/swarm": SWARM, "/app": APP, "/classic": CLASSIC}
+ISLAND = ROOT / "ui" / "island" / "index.html"
+PAGES = {"/": FACE, "/swarm": SWARM, "/app": APP, "/classic": CLASSIC, "/island": ISLAND}
 
 
 def script_hashes(*pages: Path) -> list[str]:
@@ -167,9 +168,12 @@ def create_app(vyasa, port: int = 8765, allowed_hosts: set[str] | None = None,
 
     @app.post("/command")
     async def command(cmd: Command):
+        return await run_text(cmd.text)
+
+    async def run_text(raw: str):
         if vyasa._busy:
             return JSONResponse({"ok": False, "error": "busy"}, status_code=409)
-        text = cmd.text.strip()
+        text = raw.strip()
         if not text:
             return JSONResponse({"ok": False, "error": "empty"}, status_code=400)
 
@@ -183,6 +187,9 @@ def create_app(vyasa, port: int = 8765, allowed_hosts: set[str] | None = None,
 
         asyncio.create_task(go())
         return {"ok": True}
+
+    from . import island
+    island.mount(app, vyasa, origin_ok, run_text)
 
     @app.get("/tasks")
     async def tasks() -> dict:

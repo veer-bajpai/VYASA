@@ -2,6 +2,7 @@
 Every change goes through the one safety gateway, inside the allowed folders only."""
 import asyncio
 import json
+import shutil
 import subprocess
 import sys
 
@@ -211,12 +212,17 @@ async def test_wireless_falls_back_to_settings_and_wifi_off_asks(cfg, monkeypatc
     opened = []
     monkeypatch.setattr(windows, "WINDOWS", True)
     monkeypatch.setattr(windows, "_start", lambda uri: opened.append(uri))
-    r = await windows.set_wireless(ToolContext(cfg, None, None), "bluetooth", True)   # no radio API here
+
+    async def no_radio_api(kind, on):                  # as if the radio package weren't installed (and never
+        return None                                     # touches the real Bluetooth on a Windows PC)
+    monkeypatch.setattr(windows, "_radio", no_radio_api)
+    r = await windows.set_wireless(ToolContext(cfg, None, None), "bluetooth", True)
     assert opened == ["ms-settings:bluetooth"] and "I opened the Bluetooth settings" in r["say"]
     assert (await windows._plan_wireless("wifi", False)).tier == 2
     assert (await windows._plan_wireless("bluetooth", False)).tier == 1
 
 
+@pytest.mark.skipif(shutil.which("sleep") is None, reason="needs a `sleep` program (Linux, macOS, Git Bash)")
 async def test_force_close_asks_and_pins_processes(cfg):
     proc = subprocess.Popen(["sleep", "60"])
     try:

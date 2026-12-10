@@ -34,10 +34,15 @@ voice:
   input_device: null          # null = system default; run `python -m vyasa check` to list devices
   output_device: null
   sample_rate: 16000
+  preset: jarvis              # jarvis (male, British) | friday (female, British) | amy (female, American) | windows
+                              # change any time: "switch to the female voice", or the island's Library
   wake_word:
     enabled: true
-    model_path: "models/hey_vyasa.onnx"   # train your own; see README. Missing file = push-to-talk only
-    threshold: 0.5
+    model_path: "hey_jarvis"  # openWakeWord's built-in "Hey Jarvis": works with no training.
+                              # After training your own (see README), use "models/hey_vyasa.onnx"
+    threshold: 0.5            # raise if it wakes by itself, lower if it misses you (python -m vyasa wake-test)
+    threshold_while_media: 0.7   # stricter while music or a video plays, so its audio can't wake Vyasa
+    cooldown_s: 1.5
   push_to_talk_hotkey: "ctrl+space"
   kill_switch_hotkey: "ctrl+alt+v"
   vad:
@@ -48,15 +53,24 @@ voice:
   stt:
     model: "base.en"          # whisper.cpp model name; try "small.en" if your CPU is fast enough
     threads: 4
-    initial_prompt: "Vyasa, VS Code, Chrome, Resolva, RepoPilot, EventForge, GitHub, PowerShell."
+    initial_prompt: "Vyasa, Jarvis, VS Code, Chrome, Resolva, RepoPilot, EventForge, GitHub, PowerShell."
   tts:
-    voice_path: "models/piper/en_GB-alan-medium.onnx"
+    voice_path: "models/piper/en_GB-alan-medium.onnx"   # used if the preset's voice can't load
     length_scale: 1.0         # >1 slower, <1 faster
   barge_in:
-    enabled: true             # best with headphones; turn off if Vyasa interrupts itself
+    enabled: true
+    mode: wake                # wake = say "Hey Jarvis" to interrupt (works on speakers);
+                              # speech = any speech interrupts (fastest, best with headphones)
+    threshold: 0.8            # stricter than waking, so Vyasa's own voice can't interrupt it
     grace_ms: 300
     min_speech_ms: 350
-  follow_up_window_s: 8
+  follow_up_window_s: 8       # keep listening this long after an answer, no wake word needed
+  follow_up_while_media: false   # skip that while music plays (the song would be heard as a command)
+  ducking:
+    enabled: true             # turn playing apps down while Vyasa listens and talks
+    level: 0.3                # to 30% of their own volume; restored afterwards
+  ack_after_s: 2.5            # if the model hasn't started answering by then, say the phrase below (0 = never)
+  ack_phrase: "One moment."
 
 vision:
   enabled: true              # false = Vyasa never captures the screen
@@ -80,6 +94,7 @@ computer:
   browser_home: "https://www.google.com"   # where Vyasa's browser starts when an action opens it
 
 ui:
+  island: true               # `vyasa island`: the bar at the top of the screen (urPal-style)
   theme: horizon             # horizon (the Horizon eDEX-UI colours) or kali
 
 api:

@@ -1,14 +1,16 @@
 # Vyasa
 
-A voice-first AI agent that runs entirely on your Windows PC: no cloud and no API keys. You speak, Vyasa understands, controls the PC and answers in a calm, consistent voice. A green hex hive face shows what it's doing.
+A voice-first AI agent that runs entirely on your Windows PC: no cloud and no API keys. Say **"Hey Jarvis"**, Vyasa understands, controls the PC and answers in a calm, consistent voice. A small island at the top of your screen shows what it's doing.
 
-**Status: v0.14.0 release candidate, all 8 milestones of the build plan** (see `docs/AUDIT.md`).
+**Status: v0.15.0: jarvis-style voice and wake word, urPal-style island** (see `docs/AUDIT.md`).
 
 | Works now | Comes next |
 |---|---|
-| Voice loop: wake word or Ctrl+Space, end-of-speech detection, whisper.cpp, Piper, barge-in | 1.0: tick docs/RELEASE.md on your PC |
+| Voice loop: "Hey Jarvis" with no training (or your own "Hey Vyasa"), Ctrl+Space, end-of-speech detection, whisper.cpp, Piper | 1.0: tick docs/RELEASE.md on your PC |
+| Voice features from jarvis: interrupt by saying "Hey Jarvis", stricter wake word while music plays, music turned down while it listens and talks, "One moment." when the model is slow, 4 voices you switch by asking, wake-word meter | "Hey Vyasa" (train it once, see below) |
+| The island (`vyasa island`): an always-on-top bar in urPal's style with Home, live steps, approval cards, Old / New file previews, task history with Run again, Library and Autopilot | |
 | Three-tier brain: instant rules → Qwen 0.5B router (schema-checked JSON) → Qwen 3B chat | Remote access (only after pairing, auth and encryption) |
-| 55 tools: apps, windows, files and folders, allowlisted commands (git, python, pip, npm, pytest), Windows settings (dark mode, Wi-Fi, Bluetooth, Settings pages), web, volume, media, timers, notes, to-dos, tasks, screen reading, memory, clicking and typing in apps, its own browser | |
+| 58 tools: apps, windows, files and folders, allowlisted commands (git, python, pip, npm, pytest), Windows settings (dark mode, Wi-Fi, Bluetooth, Settings pages), web, volume, media, timers, notes, to-dos, tasks, screen reading, memory, clicking and typing in apps, its own browser | |
 | Desktop app with 7 workspaces: Home, Swarm, Tasks, Memory, Vision, Safety, Settings | |
 | Kali-style terminal screen with the animated hex hive, in your terminal (`--tui`) and in the app window (`/app`, drawn by Ghostty's terminal engine) | |
 | Multi-step plans run by 5 agents (desktop, browser, notes, research, system), each step through the same safety gateway | |
@@ -16,7 +18,7 @@ A voice-first AI agent that runs entirely on your Windows PC: no cloud and no AP
 | Background tasks with cancel, retries and timeouts | |
 | Memory in local SQLite with a review queue for sensitive facts | |
 | Safety: risk tiers per action, approval tokens bound to the exact action, kill switch (Ctrl+Alt+V), redacted audit log | |
-| Hardened: content security policy, request limits, rotating redacted logs; 282 tests | |
+| Hardened: content security policy, request limits, rotating redacted logs; about 360 tests | |
 
 ## Quick start (Windows, PowerShell)
 
@@ -67,11 +69,56 @@ Press **Ctrl+Space** and speak. The face opens at http://127.0.0.1:8765. If llam
 | "Browse to github.com" / "Click sign in on the page" / "Read the web page" | Uses Vyasa's own browser, separate from yours |
 | "Open notepad, then type hello, then press ctrl+s" | A multi-step plan; steps after "and also" run alongside the previous one. Watch it at http://127.0.0.1:8765/swarm |
 | "Agent: put call mom on my list and read me the list" | Qwen plans the steps; Vyasa reads the plan back and runs it only after your yes |
+| "Hey Jarvis" (while Vyasa is talking) | Interrupts it and listens |
+| "Switch to the female voice" / "Use the male voice" / "What voices do you have?" | Changes the voice (Jarvis, Friday, Amy, Windows); remembered after a restart |
+| "Write a packing list for Goa in Notepad" | Qwen writes it, saves it in Documents and opens it; changing an existing file shows Old / New first |
 | "Stop" / "Never mind" | Cancels |
 
-## Wake word
+## Wake word and voice
 
-Until you train "Hey Vyasa", use **Ctrl+Space**. To train it, use the openWakeWord training notebook on Google Colab (it builds a model from synthetic voices; about an hour), save the result as `models/hey_vyasa.onnx` and restart. To try the wake word flow before that, point `voice.wake_word.model_path` at the path of one of openWakeWord's bundled pretrained models.
+Vyasa wakes on **"Hey Jarvis"** out of the box: it's openWakeWord's pretrained model, downloaded once, the same
+one jarvis uses. Tested here by loopback: Piper saying "Hey Jarvis" scored 0.98 to 0.99; ordinary sentences
+scored 0.00. Tune it for your microphone with:
+
+```powershell
+.\.venv\Scripts\python.exe -m vyasa wake-test        # or: vyasa wake-test
+```
+
+Say it a few times from where you sit; set `voice.wake_word.threshold` a little under your scores. While music or
+a video plays the trigger is stricter (`threshold_while_media`, 0.7), and while Vyasa talks you interrupt it by
+saying the wake word (`barge_in.mode: wake`, at 0.8, so its own voice on your speakers can't). Use
+`barge_in.mode: speech` with headphones if you'd rather interrupt with any word.
+
+To use **"Hey Vyasa"** instead: train it with the openWakeWord training notebook on Google Colab (about an hour),
+save it as `models/hey_vyasa.onnx` and set `voice.wake_word.model_path: "models/hey_vyasa.onnx"`.
+
+**Voices** (all local, Piper, on the CPU): Jarvis (male, British, the default), Friday (female, British),
+Amy (female, American), or the built-in Windows voice. A voice you haven't used yet is downloaded once (about
+60 MB). If one can't load, Vyasa falls back to the voice in `voice.tts.voice_path`, then to the Windows voice,
+so it never goes mute. The HD voices from jarvis need an NVIDIA GPU, so they're left out.
+
+## The island
+
+```powershell
+vyasa island            # or: python -m vyasa island      (add --text to type instead of talking)
+```
+
+A small black bar at the top of the screen, above every window. It shows Vyasa's state (idle glance, listening
+with a live waveform, the step it's on with a timer, speaking, amber **Needs you**, red **Paused**). Click it to
+open:
+
+- **Home**: type or press the mic, suggestions, every step of the current request, and the approval card.
+  File changes show **Old / New** before you press Apply (the old text is kept in `data/file-backups`);
+  commands show exactly what runs and where. Saying "confirm" still works.
+- **History**: every request, grouped by day, searchable, with **Run again** (`data/turns.jsonl`).
+- **Library**: voice, wake word and live meter, hotkeys, kill switch, brain, memory, folders, vision.
+- **Autopilot**: trust an app and Vyasa stops asking about routine confirmations there (Enter, and OK / Yes /
+  Continue / Apply in its dialogs). Anything that sends, deletes, pays, installs or signs out, clicks found only
+  by reading the screen, and every command, file change, setting and shutdown still ask every time.
+
+The island is a pywebview window with one Python function exposed to it: `resize`, clamped, so it can fit itself.
+Everything else goes through the same local API and safety gateway as the face. Rounded corners need WebView2
+transparency; where that isn't available the window is drawn square.
 
 ## Measured so far
 
@@ -96,6 +143,7 @@ vyasa/
 ├─ computer/   UI Automation, Playwright browser, per-action risk and pinning
 ├─ agents/     agent registry, planner, runner (plans through the same gateway)
 └─ api/         FastAPI: face page, /ws events, /command, /kill, /audit
+ui/island/      the island (/island): urPal-style bar and panel, plain HTML/CSS/JS, no inline scripts
 ui/term/        the app window (/app): Ghostty's terminal engine showing the Kali screen, 7 tabs
 ui/vendor/      ghostty-web 0.4.0 (MIT, Coder; Ghostty's libghostty-vt as WebAssembly), JetBrains Mono (OFL), and the
                 Horizon eDEX-UI theme (MIT, Gabriel Saillard) with its Gugi (OFL) and Roboto Light (Apache 2.0) fonts
@@ -109,14 +157,14 @@ ui/swarm/       live swarm view (/swarm)
 ui/face/        hex hive face (Canvas 2D; becomes the Tauri + Three.js window in Phase 3)
 ui/prototype/   swarm-mode prototype for Phase 9
 config/         settings, app aliases, allowlists, llama-swap example
-tests/          282 tests: security, tasks, vision (real OCR), memory, models, computer control (real browser), agents
+tests/          about 360 tests: security, tasks, vision (real OCR), memory, models, computer control (real browser), agents
 docs/AUDIT.md   Phase 0 audit, plan, progress checklist, milestone results
 ```
 
 ## Tests and checks
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q          # 282 tests
+.\.venv\Scripts\python.exe -m pytest -q          # about 360 tests
 .\.venv\Scripts\python.exe -m vyasa bench        # Vyasa's own overhead vs budgets
 powershell -ExecutionPolicy Bypass -File scripts\audit-deps.ps1   # known vulnerabilities in packages
 ```
@@ -131,7 +179,9 @@ powershell -ExecutionPolicy Bypass -File scripts\audit-deps.ps1   # known vulner
 
 - Tier 0 runs at once, tier 1 runs and tells you, tier 2 needs approval, tier 3 is refused.
 - An approval is bound to the exact action and arguments, expires after 30 s and works once. Say "confirm" or press **Approve** on the face.
-- **Ctrl+Alt+V**, or the button on the face, blocks every action until you press it again.
+- **Ctrl+Alt+V**, or the button on the face or the island, blocks every action until you press it again.
+- Autopilot only skips routine confirmations in apps you trusted; it can never skip destructive clicks, commands,
+  file changes, settings or shutdown, and the kill switch beats it.
 - Every tool call is logged in `data/audit.jsonl`, with secrets redacted.
 - Memory lives only in `data/memory.db` on your PC. Passwords, keys and card numbers are never stored; health, money and identity facts wait for your approval. Deleting a memory removes it from the file too.
 - Vyasa is local-only. Cloud models are off; if you ever enable them, each request needs your approval after a redacted preview.
