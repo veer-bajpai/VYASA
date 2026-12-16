@@ -14,7 +14,6 @@ depend on have succeeded, up to the task manager's concurrency limit.
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import time
 from collections import OrderedDict

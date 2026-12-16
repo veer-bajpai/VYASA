@@ -1,5 +1,4 @@
 """Milestone 5: computer control — risk rules, controller, pinned approvals, browser (real)."""
-import asyncio
 import functools
 import http.server
 import threading

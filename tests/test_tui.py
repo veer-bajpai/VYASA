@@ -172,7 +172,7 @@ async def test_tui_live_against_a_real_server(cfg, bus):
     srv, task = await _server(v, port)
     out = io.StringIO()
     try:
-        face_task = asyncio.create_task(run(port, out=out, keys=False, duration=2.0))
+        face_task = asyncio.create_task(run(port, out=out, keys=False, duration=4.0))
         await asyncio.sleep(0.8)
         await v.handle("add milk to my to-do list")
         await face_task

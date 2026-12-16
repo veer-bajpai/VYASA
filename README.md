@@ -1,13 +1,13 @@
 # Vyasa
 
-A voice-first AI agent that runs entirely on your Windows PC: no cloud and no API keys. Say **"Hey Jarvis"**, Vyasa understands, controls the PC and answers in a calm, consistent voice. A small island at the top of your screen shows what it's doing.
+A voice-first AI agent that runs entirely on your Windows PC: no cloud and no API keys. Say **"Hey Vyasa"**, Vyasa understands, controls the PC and answers in a calm, consistent voice. A small island at the top of your screen shows what it's doing.
 
-**Status: v0.15.0: jarvis-style voice and wake word, urPal-style island** (see `docs/AUDIT.md`).
+**Status: v0.15.1: "Hey Vyasa" wake word and Vyasa voice, urPal-style island** (see `docs/AUDIT.md`).
 
 | Works now | Comes next |
 |---|---|
-| Voice loop: "Hey Jarvis" with no training (or your own "Hey Vyasa"), Ctrl+Space, end-of-speech detection, whisper.cpp, Piper | 1.0: tick docs/RELEASE.md on your PC |
-| Voice features from jarvis: interrupt by saying "Hey Jarvis", stricter wake word while music plays, music turned down while it listens and talks, "One moment." when the model is slow, 4 voices you switch by asking, wake-word meter | "Hey Vyasa" (train it once, see below) |
+| Voice loop: "Hey Vyasa" (once its model is trained), Ctrl+Space, end-of-speech detection, whisper.cpp, Piper | 1.0: tick docs/RELEASE.md on your PC |
+| Voice features from jarvis (MIT): interrupt by saying "Hey Vyasa", stricter wake word while music plays, music turned down while it listens and talks, "One moment." when the model is slow, 4 voices you switch by asking, wake-word meter | Train "Hey Vyasa" once (see below); push-to-talk until then |
 | The island (`vyasa island`): an always-on-top bar in urPal's style with Home, live steps, approval cards, Old / New file previews, task history with Run again, Library and Autopilot | |
 | Three-tier brain: instant rules → Qwen 0.5B router (schema-checked JSON) → Qwen 3B chat | Remote access (only after pairing, auth and encryption) |
 | 58 tools: apps, windows, files and folders, allowlisted commands (git, python, pip, npm, pytest), Windows settings (dark mode, Wi-Fi, Bluetooth, Settings pages), web, volume, media, timers, notes, to-dos, tasks, screen reading, memory, clicking and typing in apps, its own browser | |
@@ -18,7 +18,7 @@ A voice-first AI agent that runs entirely on your Windows PC: no cloud and no AP
 | Background tasks with cancel, retries and timeouts | |
 | Memory in local SQLite with a review queue for sensitive facts | |
 | Safety: risk tiers per action, approval tokens bound to the exact action, kill switch (Ctrl+Alt+V), redacted audit log | |
-| Hardened: content security policy, request limits, rotating redacted logs; about 360 tests | |
+| Hardened: content security policy, request limits, rotating redacted logs; 404 tests | |
 
 ## Quick start (Windows, PowerShell)
 
@@ -69,16 +69,21 @@ Press **Ctrl+Space** and speak. The face opens at http://127.0.0.1:8765. If llam
 | "Browse to github.com" / "Click sign in on the page" / "Read the web page" | Uses Vyasa's own browser, separate from yours |
 | "Open notepad, then type hello, then press ctrl+s" | A multi-step plan; steps after "and also" run alongside the previous one. Watch it at http://127.0.0.1:8765/swarm |
 | "Agent: put call mom on my list and read me the list" | Qwen plans the steps; Vyasa reads the plan back and runs it only after your yes |
-| "Hey Jarvis" (while Vyasa is talking) | Interrupts it and listens |
-| "Switch to the female voice" / "Use the male voice" / "What voices do you have?" | Changes the voice (Jarvis, Friday, Amy, Windows); remembered after a restart |
+| "Hey Vyasa" (while Vyasa is talking) | Interrupts it and listens |
+| "Switch to the female voice" / "Use the male voice" / "What voices do you have?" | Changes the voice (Vyasa, Friday, Amy, Windows); remembered after a restart |
 | "Write a packing list for Goa in Notepad" | Qwen writes it, saves it in Documents and opens it; changing an existing file shows Old / New first |
 | "Stop" / "Never mind" | Cancels |
 
 ## Wake word and voice
 
-Vyasa wakes on **"Hey Jarvis"** out of the box: it's openWakeWord's pretrained model, downloaded once, the same
-one jarvis uses. Tested here by loopback: Piper saying "Hey Jarvis" scored 0.98 to 0.99; ordinary sentences
-scored 0.00. Tune it for your microphone with:
+Vyasa wakes on **"Hey Vyasa"**. openWakeWord has no ready-made model for that phrase, so you train it once:
+
+1. Open openWakeWord's [Colab training notebook](https://colab.research.google.com/drive/1q1oe2zOyZp7UsB3jJiQ1IFn8z5YfjwEb?usp=sharing) (free, under an hour, no GPU of your own needed).
+2. Enter `hey vyasa` as the wake word (if the sample voices say it oddly, try `hey vee yah sah`) and run it.
+3. Download the `.onnx` file, rename it `hey_vyasa.onnx` and put it in the `models` folder.
+4. Restart Vyasa. `python -m vyasa check` should now say the wake word model was found.
+
+Until `models/hey_vyasa.onnx` exists, Vyasa uses push-to-talk (Ctrl+Space). Tune it for your microphone with:
 
 ```powershell
 .\.venv\Scripts\python.exe -m vyasa wake-test        # or: vyasa wake-test
@@ -89,10 +94,10 @@ a video plays the trigger is stricter (`threshold_while_media`, 0.7), and while 
 saying the wake word (`barge_in.mode: wake`, at 0.8, so its own voice on your speakers can't). Use
 `barge_in.mode: speech` with headphones if you'd rather interrupt with any word.
 
-To use **"Hey Vyasa"** instead: train it with the openWakeWord training notebook on Google Colab (about an hour),
-save it as `models/hey_vyasa.onnx` and set `voice.wake_word.model_path: "models/hey_vyasa.onnx"`.
+`voice.wake_word.model_path` can also name one of openWakeWord's pretrained models (for example `hey_mycroft`),
+which downloads once and needs no training.
 
-**Voices** (all local, Piper, on the CPU): Jarvis (male, British, the default), Friday (female, British),
+**Voices** (all local, Piper, on the CPU): Vyasa (male, British, the default), Friday (female, British),
 Amy (female, American), or the built-in Windows voice. A voice you haven't used yet is downloaded once (about
 60 MB). If one can't load, Vyasa falls back to the voice in `voice.tts.voice_path`, then to the Windows voice,
 so it never goes mute. The HD voices from jarvis need an NVIDIA GPU, so they're left out.
@@ -186,3 +191,4 @@ powershell -ExecutionPolicy Bypass -File scripts\audit-deps.ps1   # known vulner
 - Memory lives only in `data/memory.db` on your PC. Passwords, keys and card numbers are never stored; health, money and identity facts wait for your approval. Deleting a memory removes it from the file too.
 - Vyasa is local-only. Cloud models are off; if you ever enable them, each request needs your approval after a redacted preview.
 - The API listens on 127.0.0.1 only and refuses other hosts. Other websites can't read the live feed or send commands. See `docs/AUDIT.md`.
+

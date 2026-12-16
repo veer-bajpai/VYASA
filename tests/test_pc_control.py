@@ -1,6 +1,5 @@
 """v0.14: files and folders, allowlisted commands, Windows settings and windows, and the router shortlist.
 Every change goes through the one safety gateway, inside the allowed folders only."""
-import asyncio
 import json
 import shutil
 import subprocess

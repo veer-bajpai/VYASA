@@ -234,39 +234,41 @@ function glanceItems() {
   if (g.memory_pending) items.push([el("span", { class: "amb" }, `${g.memory_pending} memor${g.memory_pending === 1 ? "y" : "ies"} to review`)]);
   return items;
 }
-function renderClosed() {
-  const box = $("closed"); box.replaceChildren();
-  const c = { append: (...k) => box.append(...k.flat().filter((x) => x !== null && x !== undefined && x !== false)) };
+/* The closed island's content and its "kind": a new kind cross-fades in, the same kind updates in place. */
+function closedView() {
+  const nodes = []; let kind = "glance";
+  const c = { append: (...k) => nodes.push(...k.flat().filter((x) => x !== null && x !== undefined && x !== false)) };
   const busy = ["thinking", "acting"].includes(S.state);
   const elapsed = clock((S.turnEnd || Date.now()) - (S.turnStart || Date.now()));
   if (!S.connected) {
-    c.append(hex("dim"), el("span", { class: "mut" }, "Vyasa isn't running"));
+    kind = "offline"; c.append(hex("dim"), el("span", { class: "mut" }, "Vyasa isn't running"));
   } else if (S.paused) {
-    c.append(hex("red"), el("span", { class: "red" }, "Paused"), el("span", { class: "mut" }, "· kill switch on"));
+    kind = "paused"; c.append(hex("red"), el("span", { class: "red" }, "Paused"), el("span", { class: "mut" }, "· kill switch on"));
   } else if (S.approval) {
-    const left = approvalLeft();
+    const left = approvalLeft(); kind = "needs";
     c.append(hex("amb pulse"), el("span", { class: "amb txt" }, "Needs you · say “confirm” or tap"), el("span", { class: "mut tab" }, clock(left * 1000)));
   } else if (S.state === "listening") {
     const ph = S.glance && S.glance.voice && S.glance.voice.wake ? S.glance.voice.wake.phrase : "";
-    c.append(hex("pulse"), el("span", null, "Listening…"), wave(), ph ? el("span", { class: "mut" }, `“${ph}” heard`) : null);
+    kind = "listening"; c.append(hex("pulse"), el("span", null, "Listening…"), wave(), ph ? el("span", { class: "mut" }, `“${ph}” heard`) : null);
   } else if (S.state === "speaking") {
-    c.append(hex(), el("span", null, "Speaking"), wave(), S.lastSay ? el("span", { class: "mut txt" }, `“${S.lastSay}”`) : null);
+    kind = "speaking"; c.append(hex(), el("span", null, "Speaking"), wave(), S.lastSay ? el("span", { class: "mut txt" }, `“${S.lastSay}”`) : null);
   } else if (S.state === "acting" && S.steps.length) {
-    const [ic, col] = KINDS[kindOf(S.app)] || KINDS.other;
+    const [ic, col] = KINDS[kindOf(S.app)] || KINDS.other; kind = "acting";
     const dots = el("div", { class: "dots" }, S.steps.slice(-6).map((s, i, arr) => el("i", {
       class: i === arr.length - 1 && s.status === "running" ? "c" : ["failed", "refused"].includes(s.status) ? "x" : "d" })));
     c.append(el("span", { class: "appico", style: `background:${col}` }, icon(ic)), el("span", { class: "txt" }, S.activity || "Working"), dots, el("span", { class: "mut tab" }, elapsed));
   } else if (busy) {
-    c.append(hex("spin"), el("span", null, "Thinking…"), el("span", { class: "mut tab" }, elapsed));
+    kind = "thinking"; c.append(hex("spin"), el("span", null, "Thinking…"), el("span", { class: "mut tab" }, elapsed));
   } else if (S.turnEnd && Date.now() - S.turnEnd < 6000 && S.steps.length) {
-    const bad = S.steps.some((s) => ["failed", "refused", "declined", "cancelled"].includes(s.status));
+    const bad = S.steps.some((s) => ["failed", "refused", "declined", "cancelled"].includes(s.status)); kind = "done";
     c.append(hex(bad ? "amb" : ""), el("span", { class: bad ? "amb" : "grn" }, bad ? "Didn't finish" : "Done"), el("span", { class: "mut txt" }, S.steps[S.steps.length - 1].label || ""));
   } else if (!S.greeted) {
-    c.append(hex(), el("span", null, "Hi, I'm "), el("span", { class: "word" }, "VYA", el("span", null, "S"), "A"));
+    kind = "hello"; c.append(hex(), el("span", null, "Hi, I'm "), el("span", { class: "word" }, "VYA", el("span", null, "S"), "A"));
   } else {
-    const items = glanceItems();
+    const items = glanceItems(); kind = "glance-" + (S.glanceIdx % items.length);
     c.append(hex(S.glance && S.glance.models && S.glance.models.ok === false ? "dim" : ""), ...items[S.glanceIdx % items.length]);
   }
+  return [kind, nodes];
 }
 
 /* ---------- open panel ---------- */
@@ -430,7 +432,7 @@ function libraryView() {
       el("div", { class: "track" }, el("div", { class: "fill" }), el("div", { class: "mark", style: `left:${Math.round((wake.threshold || 0.5) * 100)}%` })),
       el("span", { class: "tab score" }, (S.wake.score || 0).toFixed(2)),
       el("span", { class: "mut" }, `trigger ${(wake.threshold || 0.5).toFixed(2)} · ${(wake.threshold_while_media || 0.7).toFixed(2)} while music plays`))
-      : el("div", { class: "note" }, "No wake word loaded: use push-to-talk. Set voice.wake_word.model_path to hey_jarvis, or to your trained models/hey_vyasa.onnx."));
+      : el("div", { class: "note" }, "No wake word loaded: use push-to-talk. Train “Hey Vyasa” and save it as models/hey_vyasa.onnx (see the README)."));
   return [el("h2", null, "Library"), tiles, voiceCard];
 }
 function autopilotView() {
@@ -448,6 +450,17 @@ function autopilotView() {
     el("button", { class: "b2 " + (a.trusted ? "n" : "g") + " sm", onclick: () => api("/api/island/autopilot", "POST", { app: a.app, trusted: !a.trusted }).then((r) => { S.autopilot = r.apps; render(); }) },
       a.trusted ? "Stop trusting" : "Trust"))));
 }
+/* ---------- the notch: one shell that springs between sizes, views that cross-fade inside it ----------
+   Like urPal's island: the window never resizes (that's what makes resizing windows stutter). The shell's
+   size is a spring driven here every frame, the old view blurs and fades out while the new one fades in,
+   both centred, so the island grows evenly from the middle. Python cuts the window to the shape each frame. */
+const WIDTH = { home: 680, history: 700, library: 760, autopilot: 680 };
+const SPRING = { k: 260, c: 27 };             // ≈0.45 s settle with a light bounce (urPal: spring 0.48 s, bounce 0.2)
+const RADIUS = { closed: 22, open: 32 };
+const SHOULDER = { closed: 12, open: 20 };
+const M = { w: 0, h: 0, vw: 0, vh: 0, tw: 0, th: 0, running: false, view: null, key: "", shapeKey: "" };
+let hovered = false, leaveTimer = 0;
+
 function renderNav() {
   const n = $("nav"); n.replaceChildren();
   const b = (view, ic, tip) => el("button", { class: S.view === view ? "on" : "", title: tip, onclick: () => openPanel(view) }, icon(ic));
@@ -456,24 +469,140 @@ function renderNav() {
       el("button", { class: "kill" + (S.paused ? " on" : ""), title: S.paused ? "Resume (kill switch is on)" : "Kill switch: stop everything",
         onclick: () => api("/kill", "POST").then(refreshGlance).catch(() => {}) }, icon("power"))));
 }
-function render() {
-  renderClosed();
-  document.body.classList.toggle("open", S.open);
-  $("closed").hidden = S.open;
-  $("panel").hidden = $("nav").hidden = !S.open;
-  if (S.open) {
-    const focused = document.activeElement && document.activeElement.id;
-    const caret = focused && document.activeElement.selectionStart;
-    const v = $("view");
-    v.replaceChildren(...[].concat({ home: homeView, history: historyView, library: libraryView, autopilot: autopilotView }[S.view]()).filter(Boolean));
-    renderNav();
-    if (focused && $(focused)) { $(focused).focus(); try { $(focused).setSelectionRange(caret, caret); } catch (_) { /* not a text box */ } }
-    updateMeter();
+function quitButton() {
+  return el("span", { class: "quit", title: "Quit Vyasa", onclick: (e) => { e.stopPropagation(); quitVyasa(); } }, el("span", { class: "q" }, icon("x")));
+}
+function quitVyasa() {
+  const a = window.pywebview && window.pywebview.api;
+  if (a && a.quit) a.quit();
+}
+function buildView() {
+  if (!S.open) {
+    const [kind, nodes] = closedView();
+    const row = el("div", { class: "row", role: "button", tabindex: "0", "aria-label": "Open Vyasa",
+      onclick: () => openPanel(S.approval ? "home" : S.view || "home"),
+      onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") openPanel("home"); } }, ...nodes, quitButton());
+    return ["closed-" + kind, row];
   }
-  fit();
+  const page = el("div", { class: "page", style: `width:${WIDTH[S.view] || 680}px` },
+    ...[].concat({ home: homeView, history: historyView, library: libraryView, autopilot: autopilotView }[S.view]()).filter(Boolean));
+  return ["open-" + S.view, page];
+}
+function render() {
+  document.body.classList.toggle("open", S.open);
+  $("region").dataset.open = S.open;
+  const focused = document.activeElement && document.activeElement.id;
+  const caret = focused && document.activeElement.selectionStart;
+  const [key, node] = buildView();
+  const holder = $("views");
+  if (key !== M.key || !M.view) {                       // a new view: the old one blurs out as this one comes in
+    const old = M.view;
+    if (old) {
+      old.classList.add("out"); old.removeAttribute("id");
+      setTimeout(() => old.remove(), 200);
+    }
+    const v = el("div", { class: "view in" }, node);
+    holder.append(v);
+    M.view = v; M.key = key;
+    requestAnimationFrame(() => requestAnimationFrame(() => v.classList.remove("in")));
+    observe(v);
+  } else {
+    M.view.replaceChildren(node);                       // same view: update in place (no fade)
+  }
+  if (S.open) renderNav();
+  $("nav").classList.toggle("show", S.open);
+  if (focused && $(focused)) { $(focused).focus({ preventScroll: true }); try { $(focused).setSelectionRange(caret, caret); } catch (_) { /* not a text box */ } }
+  if (S.open) updateMeter();
+  measure();
 }
 
-/* ---------- opening, closing and the native window ---------- */
+/* ---------- the spring ---------- */
+let ro = null;
+function observe(v) {
+  if (ro) ro.disconnect();
+  ro = new ResizeObserver(measure);
+  ro.observe(v);
+}
+function measure() {
+  if (!M.view) return;
+  const tw = Math.ceil(M.view.offsetWidth), th = Math.ceil(M.view.offsetHeight);
+  if (!tw || !th) return;
+  if (!M.w) { M.w = tw; M.h = th; }                     // first frame: no animation from zero
+  if (tw !== M.tw || th !== M.th) { M.tw = tw; M.th = th; start(); }
+  else if (!M.running) frame();
+}
+function start() {
+  if (M.running) return;
+  M.running = true; M.last = performance.now();
+  requestAnimationFrame(step);
+}
+function step(now) {
+  const dt = Math.min(0.032, (now - M.last) / 1000); M.last = now;
+  for (const [p, v, t] of [["w", "vw", "tw"], ["h", "vh", "th"]]) {
+    const a = SPRING.k * (M[t] - M[p]) - SPRING.c * M[v];
+    M[v] += a * dt; M[p] += M[v] * dt;
+  }
+  const settled = Math.abs(M.tw - M.w) < 0.4 && Math.abs(M.th - M.h) < 0.4 && Math.abs(M.vw) < 4 && Math.abs(M.vh) < 4;
+  if (settled) { M.w = M.tw; M.h = M.th; M.vw = M.vh = 0; }
+  frame();
+  if (settled) { M.running = false; return; }
+  requestAnimationFrame(step);
+}
+function pin() {                               // the island hangs from the screen's top edge: nothing may scroll it
+  const shell = $("shell");
+  if (shell.scrollTop || shell.scrollLeft) { shell.scrollTop = 0; shell.scrollLeft = 0; }
+  if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+}
+function frame() {
+  pin();
+  const shell = $("shell"), region = $("region"), nav = $("nav");
+  const w = Math.max(40, M.w), h = Math.max(20, M.h);
+  const sh = S.open ? SHOULDER.open : SHOULDER.closed;
+  region.style.setProperty("--sh", sh + "px");
+  shell.style.width = w + "px"; shell.style.height = h + "px";
+  nav.style.top = (h + 14) + "px";
+  sendShape();
+}
+
+/* ---------- the window takes the island's shape (Python, Win32 region) ---------- */
+function sendShape() {
+  const a = window.pywebview && window.pywebview.api;
+  if (!a || !a.shape) return;
+  if (M.fallback) return fitWindow(a);
+  const k = window.devicePixelRatio || 1, px = (v) => Math.round(v * k);
+  const sb = $("shell").getBoundingClientRect();
+  const sh = parseFloat(getComputedStyle($("region")).getPropertyValue("--sh")) || 12;
+  const r = parseFloat(getComputedStyle($("shell")).borderBottomLeftRadius) || 22;
+  const boxes = [{ t: "shell", x: px(sb.left), y: px(sb.top), w: px(sb.width), h: px(sb.height), r: px(r), s: px(sh) }];
+  if ($("nav").classList.contains("show")) {
+    document.querySelectorAll("#nav .pill").forEach((p) => {
+      const b = p.getBoundingClientRect();
+      boxes.push({ t: "pill", x: px(b.left), y: px(b.top), w: px(b.width), h: px(b.height), r: px(b.height / 2) });
+    });
+  }
+  const key = JSON.stringify(boxes);
+  if (key === M.shapeKey) return;
+  M.shapeKey = key;
+  Promise.resolve(a.shape(key)).then((ok) => {
+    if (ok === false && !M.fallback) { M.fallback = true; M.shapeKey = ""; fitWindow(a); }   // Windows said no
+  }).catch(() => {});
+}
+/* The fallback when Windows won't cut the window to the notch: the window shrinks to the island instead. */
+function fitWindow(a) {
+  if (!a.fit) return;
+  const rb = $("region").getBoundingClientRect();
+  let w = rb.width, h = rb.height;
+  if ($("nav").classList.contains("show")) {
+    const nb = $("nav").getBoundingClientRect();
+    w = Math.max(w, nb.width); h = Math.max(h, nb.bottom);
+  }
+  const key = `fit:${Math.ceil(w)}x${Math.ceil(h)}`;
+  if (key === M.shapeKey) return;
+  M.shapeKey = key;
+  a.fit(Math.ceil(w), Math.ceil(h));
+}
+
+/* ---------- opening and closing ---------- */
 function openPanel(view) {
   S.open = true; S.view = view || S.view || "home";
   if (S.view === "history") loadHistory();
@@ -481,37 +610,56 @@ function openPanel(view) {
   if (S.view === "autopilot") loadAutopilot();
   refreshGlance();
   render();
-  if (S.view === "home") setTimeout(() => $("cmd") && $("cmd").focus(), 30);
+  if (S.view === "home") setTimeout(() => $("cmd") && $("cmd").focus({ preventScroll: true }), 60);
 }
-function closePanel() { S.open = false; render(); }
-let lastSize = "";
-function fit() {
-  const api_ = window.pywebview && window.pywebview.api;
-  if (!api_ || !api_.resize) return;
-  requestAnimationFrame(() => {
-    // The native window is exactly the island's size; Python cuts its corners round (no background shows).
-    const box = (S.open ? $("root") : $("closed")).getBoundingClientRect();
-    const w = Math.ceil(S.open ? Math.max($("panel").offsetWidth, $("nav").offsetWidth) : box.width);
-    const h = Math.ceil(box.height);
-    const r = S.open ? 28 : 24;
-    const key = `${w}x${h}x${r}`;
-    if (key !== lastSize) { lastSize = key; api_.resize(w, h, r); }
-  });
+function closePanel() { if (!S.open) return; S.open = false; render(); }
+function mayClose() {
+  const typing = document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.value;
+  return S.open && !S.approval && !typing;
 }
-window.addEventListener("pywebviewready", () => {
-  document.body.classList.remove("browser"); document.body.classList.add("native"); lastSize = ""; fit();
-});
+/* Start the native window once pywebview is ready. Its "pywebviewready" event can fire before this script
+   has loaded, so also check for the bridge directly and poll until it's there. */
+let nativeStarted = false;
+// Safe mode (default): the window resizes to fit the notch. On some PCs Windows ignores a window's shape,
+// which left a black box around the island. Set SHAPED_WINDOW = true to try the cut-to-shape window again.
+const SHAPED_WINDOW = false;
+if (!SHAPED_WINDOW) M.fallback = true;
+async function startNative() {
+  const a = window.pywebview && window.pywebview.api;
+  if (nativeStarted || !a || !a.setup) return false;
+  nativeStarted = true;
+  document.body.classList.remove("browser"); document.body.classList.add("native");
+  try { if ((await a.setup()) === false) M.fallback = true; }   // no shaping: shrink-to-fit instead
+  catch (_) { M.fallback = true; }
+  M.shapeKey = ""; frame();
+  // Windows can drop a window's shape when it's shown or restyled: send it again a few times a second,
+  // as urPal does. Unchanged shapes cost nothing on the Python side.
+  setInterval(() => { M.shapeKey = ""; sendShape(); }, 250);
+  return true;
+}
+window.addEventListener("pywebviewready", startNative);
 window.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.open && !S.approval) closePanel(); });
-window.addEventListener("blur", () => { setTimeout(() => { if (!document.hasFocus() && S.open && !S.approval && window.pywebview) closePanel(); }, 350); });
+window.addEventListener("blur", () => { setTimeout(() => { if (!document.hasFocus() && mayClose() && window.pywebview) closePanel(); }, 350); });
 
 document.addEventListener("DOMContentLoaded", () => {
   if (!window.pywebview) document.body.classList.add("browser");
-  $("closed").addEventListener("click", () => openPanel(S.approval ? "home" : S.view || "home"));
+  const poll = setInterval(async () => { if (nativeStarted || await startNative()) clearInterval(poll); }, 100);
+  setTimeout(() => clearInterval(poll), 15000);
+  const region = $("region");
+  $("shell").addEventListener("scroll", pin);
+  window.addEventListener("scroll", pin, true);
+  region.addEventListener("pointerenter", () => { hovered = true; clearTimeout(leaveTimer); region.classList.add("hover"); });
+  region.addEventListener("pointerleave", () => {
+    hovered = false; region.classList.remove("hover");
+    leaveTimer = setTimeout(() => { if (!hovered && mayClose() && !$("nav").matches(":hover")) closePanel(); }, 900);
+  });
+  $("nav").addEventListener("pointerenter", () => clearTimeout(leaveTimer));
   connect();
   setTimeout(() => { S.greeted = true; render(); }, 2500);
-  setInterval(() => { S.glanceIdx++; if (!S.open) renderClosed(); fit(); }, 6000);
-  setInterval(() => { if (["thinking", "acting"].includes(S.state) || S.approval) { renderClosed(); tickCountdown(); } }, 1000);
+  setInterval(() => { S.glanceIdx++; if (!S.open) render(); }, 6000);
+  setInterval(() => { if (["thinking", "acting"].includes(S.state) || S.approval) { if (!S.open) render(); tickCountdown(); } }, 1000);
   setInterval(refreshGlance, 20000);
   setInterval(() => { if (S.open && S.view === "library") api("/api/island/wake-meter", "POST", { seconds: 60 }).catch(() => {}); }, 50000);
   render();
 });
+

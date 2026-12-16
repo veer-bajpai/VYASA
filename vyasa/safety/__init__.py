@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
 
-from .approval import Approval, ApprovalError, ApprovalManager, action_hash
+from .approval import Approval, ApprovalError, ApprovalManager, action_hash  # noqa: F401  (re-exported)
 from .redact import redact, redact_text
 
 

@@ -22,16 +22,16 @@ PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main"
 VOICE_DIR = "models/piper"
 
 PRESETS: dict[str, dict] = {
-    "jarvis": {"piper": "en_GB-alan-medium", "desc": "male, British"},
+    "vyasa": {"piper": "en_GB-alan-medium", "desc": "male, British"},
     "friday": {"piper": "en_GB-jenny_dioco-medium", "desc": "female, British"},
     "amy": {"piper": "en_US-amy-medium", "desc": "female, American"},
     "windows": {"piper": None, "desc": "built-in Windows voice"},
 }
-ALIASES = {"male": "jarvis", "man": "jarvis", "boy": "jarvis", "female": "friday", "woman": "friday",
+ALIASES = {"male": "vyasa", "man": "vyasa", "boy": "vyasa", "female": "friday", "woman": "friday",
            "girl": "friday", "lady": "friday", "british": "friday", "american": "amy", "us": "amy",
-           "default": "jarvis", "system": "windows", "built in": "windows", "built-in": "windows",
+           "default": "vyasa", "system": "windows", "built in": "windows", "built-in": "windows",
            "microsoft": "windows", "sapi": "windows"}
-ORDER = ["jarvis", "friday", "amy", "windows"]
+ORDER = ["vyasa", "friday", "amy", "windows"]
 
 
 def resolve(name: str | None) -> str | None:
@@ -92,3 +92,4 @@ def load_choice(data_dir: Path, default: str) -> str:
 def save_choice(data_dir: Path, preset: str) -> None:
     data_dir.mkdir(parents=True, exist_ok=True)
     (data_dir / "voice.json").write_text(json.dumps({"preset": preset}), encoding="utf-8")
+

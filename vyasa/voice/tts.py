@@ -123,7 +123,7 @@ def build_tts(preset: str, length_scale: float = 1.0, configured_path: str | Pat
             tts = TTS(path, length_scale)
             tts.load()
             used = label if label != "configured" else next(
-                (k for k in P.ORDER if P.voice_file(k) and P.voice_file(k).resolve() == Path(path).resolve()), "jarvis")
+                (k for k in P.ORDER if P.voice_file(k) and P.voice_file(k).resolve() == Path(path).resolve()), "vyasa")
             if used != preset:
                 log.warning("Voice: using %s instead of %s", used, preset)
             return tts, used
@@ -188,3 +188,4 @@ class Speaker:
         freqs = CHIMES.get(kind)
         if freqs:
             self.play(tone(freqs), 22050)
+

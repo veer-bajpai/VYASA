@@ -1,5 +1,4 @@
 """Milestone 3: vision privacy, capture, OCR, untrusted text, tools, API."""
-import asyncio
 import glob
 
 import pytest

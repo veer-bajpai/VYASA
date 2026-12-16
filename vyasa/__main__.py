@@ -135,7 +135,7 @@ async def _check() -> int:
         line(False, "llama-swap reachable", f"{cfg.get('llm.base_url')} ({e.__class__.__name__}); start llama-swap")
     voice = expand(cfg.get("voice.tts.voice_path"))
     line(voice.exists(), "Piper voice", str(voice))
-    raw_wake = str(cfg.get("voice.wake_word.model_path", "hey_jarvis"))
+    raw_wake = str(cfg.get("voice.wake_word.model_path", "models/hey_vyasa.onnx"))
     if raw_wake.endswith((".onnx", ".tflite")):
         wake = expand(raw_wake)
         line(True, "Wake word model", f"{wake} found" if wake.exists() else "not trained yet: push-to-talk only")
@@ -143,7 +143,7 @@ async def _check() -> int:
         from .voice.wakeword import phrase_for
         line(True, "Wake word", f"openWakeWord's built-in “{phrase_for(raw_wake)}” (downloads once)")
     from .voice import presets
-    choice = presets.load_choice(cfg.data_dir, str(cfg.get("voice.preset", "jarvis")))
+    choice = presets.load_choice(cfg.data_dir, str(cfg.get("voice.preset", "vyasa")))
     vf = presets.voice_file(choice)
     line(True, f"Voice preset {choice}", "built-in Windows voice" if vf is None else
          (str(vf) if vf.exists() else "not downloaded yet: downloads once when Vyasa starts"))
@@ -268,3 +268,4 @@ def cli(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     main()
+

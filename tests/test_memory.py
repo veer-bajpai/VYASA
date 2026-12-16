@@ -1,5 +1,4 @@
 """Milestone 4: memory store, privacy, extraction, retrieval, routines, tools, API."""
-import asyncio
 import json
 import time
 
@@ -266,7 +265,7 @@ def test_memory_api(cfg):
 
 
 def test_real_embeddings_if_installed(tmp_path):
-    fastembed = pytest.importorskip("fastembed")
+    pytest.importorskip("fastembed")
     from vyasa.memory.embeddings import FastEmbedder
     e = FastEmbedder()
     s = MemoryStore(":memory:")

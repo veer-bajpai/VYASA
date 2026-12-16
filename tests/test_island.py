@@ -1,7 +1,6 @@
-"""The jarvis voice features (presets, wake word, barge-in pieces, ducking, "One moment") and the urPal-style
+"""The voice features taken from jarvis (MIT) (presets, wake word, barge-in pieces, ducking, "One moment") and the urPal-style
 island (its API, task history, file previews, Autopilot)."""
 import asyncio
-import json
 from pathlib import Path
 
 import numpy as np
@@ -41,7 +40,7 @@ def allowed(cfg):
 
 
 # ---------- voices ----------
-@pytest.mark.parametrize("said, key", [("the female voice", "friday"), ("male", "jarvis"), ("Amy", "amy"),
+@pytest.mark.parametrize("said, key", [("the female voice", "friday"), ("male", "vyasa"), ("Amy", "amy"),
                                        ("American", "amy"), ("windows voice", "windows"), ("robot", None)])
 def test_voice_names_resolve(said, key):
     assert presets.resolve(said) == key
@@ -63,11 +62,11 @@ def test_voice_downloads_once_then_stays_local(tmp_path, monkeypatch):
 
 
 def test_voice_choice_survives_restart(tmp_path):
-    assert presets.load_choice(tmp_path, "jarvis") == "jarvis"
+    assert presets.load_choice(tmp_path, "vyasa") == "vyasa"
     presets.save_choice(tmp_path, "amy")
-    assert presets.load_choice(tmp_path, "jarvis") == "amy"
+    assert presets.load_choice(tmp_path, "vyasa") == "amy"
     (tmp_path / "voice.json").write_text("{bad", encoding="utf-8")
-    assert presets.load_choice(tmp_path, "jarvis") == "jarvis"
+    assert presets.load_choice(tmp_path, "vyasa") == "vyasa"
 
 
 def test_voice_falls_back_to_windows_so_vyasa_never_goes_mute():
@@ -90,9 +89,10 @@ def test_speech_is_cleaned():
 
 
 # ---------- wake word ----------
-@pytest.mark.parametrize("heard, left", [("Hey Jarvis, open notepad", "open notepad"), ("...vis open chrome", "open chrome"),
-                                         ("Jarvis", ""), ("vis", ""), ("open jarvis notes", "open jarvis notes"),
-                                         ("hey vyasa what's the time", "what's the time")])
+@pytest.mark.parametrize("heard, left", [("Hey Vyasa, open notepad", "open notepad"), ("...yasa open chrome", "open chrome"),
+                                         ("Vyasa", ""), ("yasa", ""), ("open vyasa notes", "open vyasa notes"),
+                                         ("hey via sa what's the time", "what's the time"),
+                                         ("as a reminder buy milk", "as a reminder buy milk")])
 def test_wake_word_leftovers_are_dropped(heard, left):
     assert strip_wake(heard) == left
 
@@ -103,7 +103,7 @@ class FakeModel:
         self.resets = 0
 
     def predict(self, chunk):
-        return {"hey_jarvis": self.scores.pop(0) if self.scores else 0.0}
+        return {"hey_vyasa": self.scores.pop(0) if self.scores else 0.0}
 
     def reset(self):
         self.resets += 1
@@ -111,7 +111,7 @@ class FakeModel:
 
 def test_wake_word_threshold_can_be_stricter_while_music_plays():
     frame = np.zeros(1280, dtype=np.int16)
-    w = WakeWord("hey_jarvis", 0.5, cooldown_s=0, model=FakeModel([0.6, 0.6]))
+    w = WakeWord("models/hey_vyasa.onnx", 0.5, cooldown_s=0, model=FakeModel([0.6, 0.6]))
     assert w.detect(frame, 0.7) is False                 # music playing: 0.6 isn't enough
     assert w.last_score == pytest.approx(0.6)
     assert w.detect(frame) is True                       # normal threshold
@@ -120,13 +120,14 @@ def test_wake_word_threshold_can_be_stricter_while_music_plays():
 
 def test_wake_word_cooldown_stops_double_triggers():
     frame = np.zeros(1280, dtype=np.int16)
-    w = WakeWord("hey_jarvis", 0.5, cooldown_s=60, model=FakeModel([0.9, 0.9]))
+    w = WakeWord("models/hey_vyasa.onnx", 0.5, cooldown_s=60, model=FakeModel([0.9, 0.9]))
     assert w.detect(frame) is True and w.detect(frame) is False
 
 
 def test_wake_phrases():
-    assert phrase_for("hey_jarvis") == "Hey Jarvis"
     assert phrase_for("models/hey_vyasa.onnx") == "Hey Vyasa"
+    assert phrase_for("hey_mycroft") == "Hey Mycroft"
+    assert phrase_for("hey_mycroft_v0.1") == "Hey Mycroft"           # pretrained files carry a version
 
 
 def test_ducking_is_a_no_op_without_windows_audio():
@@ -138,12 +139,12 @@ def test_ducking_is_a_no_op_without_windows_audio():
 
 # ---------- rules ----------
 @pytest.mark.parametrize("said, tool, args", [
-    ("Hey Jarvis, switch to the female voice", "switch_voice", {"voice": "female"}),
+    ("Hey Vyasa, switch to the female voice", "switch_voice", {"voice": "female"}),
     ("use the male voice", "switch_voice", {"voice": "male"}),
     ("what voices do you have", "list_voices", {}),
     ("switch to chrome", "switch_to", {"name": "chrome"}),
     ("write a packing list for goa in notepad", "write_file", {"about": "packing list for goa", "name": "", "open": True}),
-    ("Jarvis, open notepad", "open_app", {"name": "notepad"}),
+    ("Vyasa, open notepad", "open_app", {"name": "notepad"}),
 ])
 def test_new_rules(said, tool, args):
     assert rules.match(said) == (tool, args)
@@ -162,7 +163,7 @@ async def test_switching_voice_through_the_bus(cfg, bus):
         presets.save_choice(cfg.data_dir, e["preset"])
     bus.subscribe("voice_switch", fake_voice_io)
     await v.handle("switch to the female voice")
-    assert presets.load_choice(cfg.data_dir, "jarvis") == "friday"
+    assert presets.load_choice(cfg.data_dir, "vyasa") == "friday"
     assert "Friday" in v.io.spoken[-1]
 
 
@@ -348,7 +349,7 @@ async def test_file_change_preview_shows_old_and_new(cfg, bus, allowed):
 
 
 # ---------- the native window ----------
-def test_island_window_stays_centred_and_clamped():
+def test_island_window_api_is_small_and_checks_its_input():
     class Win:
         def __init__(self):
             self.calls = []
@@ -358,12 +359,27 @@ def test_island_window_stays_centred_and_clamped():
 
         def move(self, x, y):
             self.calls.append(("move", x, y))
+
+        def show(self):
+            self.calls.append(("show",))
+
+        def destroy(self):
+            self.calls.append(("destroy",))
     api = desktop.IslandApi(1920)
-    assert api.resize(400, 50) is False                   # no window yet
+    assert api.setup() is False and api.shape("[]") is False and api.quit() is False      # no window yet
     api._window = Win()
-    api.resize(5000, 10)                                  # off Windows: pywebview's resize and move
-    assert api._window.calls == [("size", 900, 32), ("move", 510, 0)]
-    assert not [n for n in dir(api) if not n.startswith("_") and n != "resize"]   # the page can only resize
+    api.setup()                                           # off Windows: a plain window at the top centre
+    assert api._window.calls == [("size", *desktop.STAGE), ("move", 460, 0), ("show",)]
+    assert api.shape("not json") is False
+    boxes = desktop._parse_boxes('[{"t":"shell","x":10,"y":0,"w":300,"h":50,"r":22,"s":12},{"t":"evil"},'
+                                 '{"t":"pill","x":1e9,"y":2,"w":3,"h":4}]' )
+    assert [b["t"] for b in boxes] == ["shell", "pill"] and boxes[1]["x"] == 8000
+    assert len(desktop._parse_boxes([{"t": "pill", "x": 0, "y": 0, "w": 9, "h": 9}] * 50)) == desktop.MAX_BOXES
+    api.fit(5000, 10)                                     # the fallback: the window shrinks to the island
+    assert api._window.calls[-2:] == [("size", desktop.STAGE[0], 32), ("move", 460, 0)]
+    assert {n for n in dir(api) if not n.startswith("_")} == {"setup", "shape", "fit", "quit"}   # all the page can call
+    api.quit()
+    assert api._window.calls[-1] == ("destroy",)
 
 
 def test_vyasa_command_knows_the_island():
@@ -389,7 +405,7 @@ async def test_island_in_a_real_browser(cfg, bus, chromium, allowed):
             errors = []
             pg.on("pageerror", lambda e: errors.append(str(e)))
             await pg.goto(f"http://127.0.0.1:{port}/island")
-            await pg.click("#closed")
+            await pg.click("#region .row")
             await pg.wait_for_selector("#cmd")
             await pg.fill("#cmd", "add milk to my to-do list")
             await pg.press("#cmd", "Enter")
@@ -403,3 +419,4 @@ async def test_island_in_a_real_browser(cfg, bus, chromium, allowed):
     finally:
         srv.should_exit = True
         await task
+

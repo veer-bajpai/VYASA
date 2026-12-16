@@ -34,12 +34,12 @@ voice:
   input_device: null          # null = system default; run `python -m vyasa check` to list devices
   output_device: null
   sample_rate: 16000
-  preset: jarvis              # jarvis (male, British) | friday (female, British) | amy (female, American) | windows
+  preset: vyasa               # vyasa (male, British) | friday (female, British) | amy (female, American) | windows
                               # change any time: "switch to the female voice", or the island's Library
   wake_word:
     enabled: true
-    model_path: "hey_jarvis"  # openWakeWord's built-in "Hey Jarvis": works with no training.
-                              # After training your own (see README), use "models/hey_vyasa.onnx"
+    model_path: "models/hey_vyasa.onnx"   # "Hey Vyasa": train it once (see README) and save it here.
+                              # Until the file exists, Vyasa uses push-to-talk (ctrl+space).
     threshold: 0.5            # raise if it wakes by itself, lower if it misses you (python -m vyasa wake-test)
     threshold_while_media: 0.7   # stricter while music or a video plays, so its audio can't wake Vyasa
     cooldown_s: 1.5
@@ -53,13 +53,13 @@ voice:
   stt:
     model: "base.en"          # whisper.cpp model name; try "small.en" if your CPU is fast enough
     threads: 4
-    initial_prompt: "Vyasa, Jarvis, VS Code, Chrome, Resolva, RepoPilot, EventForge, GitHub, PowerShell."
+    initial_prompt: "Vyasa, Hey Vyasa, VS Code, Chrome, Resolva, RepoPilot, EventForge, GitHub, PowerShell."
   tts:
     voice_path: "models/piper/en_GB-alan-medium.onnx"   # used if the preset's voice can't load
     length_scale: 1.0         # >1 slower, <1 faster
   barge_in:
     enabled: true
-    mode: wake                # wake = say "Hey Jarvis" to interrupt (works on speakers);
+    mode: wake                # wake = say "Hey Vyasa" to interrupt (works on speakers);
                               # speech = any speech interrupts (fastest, best with headphones)
     threshold: 0.8            # stricter than waking, so Vyasa's own voice can't interrupt it
     grace_ms: 300
@@ -107,3 +107,4 @@ paths:
 
 agents:
   run_timeout_s: 300        # a whole plan stops after this long
+

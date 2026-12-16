@@ -522,3 +522,21 @@ is copied, so Vyasa's licence doesn't change. The island is written fresh, with 
   10 skipped; the only failures are the packaging and vendored-engine tests that need ui/vendor and pyproject.toml,
   which weren't in the upload and are untouched. Also driven by hand in Chrome against a live Vyasa: open, type,
   answer, History, Library, Autopilot, a file change approved from the island and written to disk; no page errors.
+
+
+## v0.15.1 update: "Hey Vyasa" everywhere (2026-12-16)
+
+Your request: change the wake word from "Hey Jarvis" to "Hey Vyasa" and rename Jarvis to Vyasa everywhere.
+
+- Wake word: the default is now `models/hey_vyasa.onnx` (config, voice loop, `check`, `wake-test`). openWakeWord
+  has no pretrained "Hey Vyasa", so it is trained once with its Colab notebook (README, "Wake word and voice").
+  Until the file exists Vyasa uses push-to-talk, as before when a model is missing. The built-in `hey_jarvis`
+  name is gone from the code; `phrase_for` now names any pretrained model from its file name.
+- Misheard wake-word leftovers that get dropped are now Vyasa's ("...yasa", "via sa", "biasa") instead of
+  Jarvis's ("...vis", "travis"); "Jarvis" no longer counts as a way to address Vyasa in rules or in the
+  untrusted-text check.
+- Voice preset `jarvis` (Piper Alan, male, British) is now `vyasa`; "male" and "default" point to it, and
+  data/voice.json was updated. A saved choice still reading "jarvis" falls back to the same default voice.
+- Kept on purpose: the credits to the jarvis project by Muhammad / Theycallmeinsane (NOTICE.md and the "after
+  jarvis (MIT)" lines in the code), which its MIT licence asks for, and the history entries above.
+- Tests: tests/test_island.py updated (Vyasa phrases, one new check that "as a reminder ..." isn't cut).

@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from .models import Memory, normalize
+from .models import Memory
 
 SCHEMA_VERSION = 1
 _STOP = {"the", "a", "an", "is", "are", "was", "my", "me", "i", "you", "your", "to", "of", "and", "or",

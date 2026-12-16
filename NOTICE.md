@@ -26,6 +26,7 @@ meter), `vyasa/core/orchestrator.py` ("One moment."). The MIT licence text:
 the top of the screen, Home / History / Library / Autopilot, approval cards, Old / New file sheets). No urPal code
 or assets are included.
 
-**openWakeWord** (Apache 2.0) provides the pretrained "hey_jarvis" model, downloaded at first run.
+**openWakeWord** (Apache 2.0) runs the "Hey Vyasa" wake word; its training notebook builds the model.
 **Piper voices** (rhasspy/piper-voices) are downloaded when first used; each voice carries its own licence in its
 model card.
+

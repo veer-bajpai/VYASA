@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Callable
 
-_PREFIX = re.compile(r"^(hey |ok |okay )?(vyasa|vyas|via sa|jarvis)[,.]?\s*|^(please|could you|can you|would you)\s+")
+_PREFIX = re.compile(r"^(hey |ok |okay )?(vyasa|vyas|via sa)[,.]?\s*|^(please|could you|can you|would you)\s+")
 _SUFFIX = re.compile(r"\s*(please|for me|now|right now)$")
 
 WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
@@ -237,3 +237,4 @@ def match(text: str) -> tuple[str, dict] | None:
                     args[k] = _restore_case(text, args[k])
             return tool, args
     return None
+

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from vyasa.agents import registry as agents
-from vyasa.agents.contracts import AgentRun, Plan, PlanStep, StepStatus
+from vyasa.agents.contracts import Plan, PlanStep, StepStatus
 from vyasa.agents.planner import PlanError, Planner, split_clauses
 from vyasa.api.server import create_app
 from vyasa.brain import Brain

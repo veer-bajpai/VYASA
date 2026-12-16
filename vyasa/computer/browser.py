@@ -13,7 +13,7 @@ import re
 import urllib.parse
 from pathlib import Path
 
-from .model import CLICKABLE, TYPABLE, ControlError, Element, best_match
+from .model import ControlError, Element, best_match
 from .risk import SENSITIVE_FIELD
 
 log = logging.getLogger("vyasa.browser")

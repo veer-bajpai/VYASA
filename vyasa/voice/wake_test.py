@@ -24,7 +24,7 @@ def bar(score: float, threshold: float, width: int = 40) -> str:
 
 def run(seconds: float | None = None) -> int:
     cfg = load_config()
-    wake = WakeWord(cfg.get("voice.wake_word.model_path", "hey_jarvis"), cfg.get("voice.wake_word.threshold", 0.5))
+    wake = WakeWord(cfg.get("voice.wake_word.model_path", "models/hey_vyasa.onnx"), cfg.get("voice.wake_word.threshold", 0.5))
     if not wake.available:
         print("The wake word model didn't load; see the message above.")
         return 1
@@ -46,3 +46,4 @@ def run(seconds: float | None = None) -> int:
             pass
     print(f"\n\nBest score: {peak:.2f}. A good threshold sits a little under the scores you get when you say it.")
     return 0
+

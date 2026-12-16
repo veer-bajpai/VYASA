@@ -116,13 +116,14 @@ class TextIO:
         return None
 
 
-# Leftovers of the wake word at the start of what was heard ("...vis, open notepad"): dropped, after jarvis.
-WAKE_PREFIX = re.compile(r"^\W*((hey|hi|hay|hate|a|ok|okay)\W+)?(jarvis|travis|vis|vyasa|vyas|via sa)\b\W*", re.I)
-WAKE_TAILS = {"vis", "is", "this", "his", "hey", "jarvis", "vyasa", "hey jarvis", "hey vyasa"}
+# Leftovers of the wake word at the start of what was heard ("...yasa, open notepad"): dropped, after jarvis.
+WAKE_PREFIX = re.compile(r"^\W*((hey|hi|hay|hate|a|ok|okay)\W+)?"
+                         r"(vyasa|vyas|viasa|via sa|vya sa|biasa|byasa|wyasa|vasa|yasa)\b\W*", re.I)
+WAKE_TAILS = {"yasa", "asa", "sa", "hey", "vyasa", "vyas", "hey vyasa"}
 
 
 def strip_wake(text: str) -> str:
-    """'Hey Jarvis, open notepad' -> 'open notepad'; a lone '...vis' -> ''."""
+    """'Hey Vyasa, open notepad' -> 'open notepad'; a lone '...yasa' -> ''."""
     t = WAKE_PREFIX.sub("", text or "").strip()
     return "" if re.sub(r"[^\w ]", "", t.lower()).strip() in WAKE_TAILS else t
 
@@ -141,12 +142,12 @@ class VoiceIO:
         self.cfg, self.bus, self.latency = cfg, bus, latency
         v = lambda k, d=None: cfg.get(f"voice.{k}", d)  # noqa: E731
         self.stt = STT(v("stt.model", "base.en"), v("stt.threads", 4), v("stt.initial_prompt", ""))
-        self.preset = presets.load_choice(cfg.data_dir, str(v("preset", "jarvis")))
+        self.preset = presets.load_choice(cfg.data_dir, str(v("preset", "vyasa")))
         self.length_scale = float(v("tts.length_scale", 1.0))
         self.tts = None                                   # built in start(): may download a voice once
         self.speaker = Speaker(v("output_device"),
                                on_level=lambda x: bus.emit_threadsafe("level", level=x, source="tts"))
-        self.wake = WakeWord(v("wake_word.model_path", "hey_jarvis"), v("wake_word.threshold", 0.5),
+        self.wake = WakeWord(v("wake_word.model_path", "models/hey_vyasa.onnx"), v("wake_word.threshold", 0.5),
                              float(v("wake_word.cooldown_s", 1.5))) if v("wake_word.enabled", True) else None
         self.media_threshold = float(v("wake_word.threshold_while_media", 0.7))
         self.media = MediaWatch()
@@ -283,7 +284,7 @@ class VoiceIO:
                 self._on_record_frame(frame)
             elif self.mode == "speak" and self.barge_enabled:
                 if self.barge_mode == "wake" and self.wake is not None and self.wake.available:
-                    if self.wake.detect(frame, self.barge_threshold):     # "Hey Jarvis" while it talks
+                    if self.wake.detect(frame, self.barge_threshold):     # "Hey Vyasa" while it talks
                         self._cancel.set()
                 elif self.barge.update(frame):
                     self._cancel.set()
@@ -417,3 +418,4 @@ def list_devices() -> str:
 
 
 __all__ = ["TextIO", "VoiceIO", "list_devices"]
+

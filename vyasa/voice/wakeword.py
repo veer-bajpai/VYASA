@@ -1,8 +1,8 @@
 """Wake word detection with openWakeWord.
 
-`model_path` is either the name of one of openWakeWord's pretrained models, downloaded once (the default,
-"hey_jarvis", works with no training, as in jarvis by Muhammad / Theycallmeinsane, MIT), or a trained .onnx
-file such as models/hey_vyasa.onnx. If nothing loads, Vyasa falls back to push-to-talk.
+`model_path` is a trained .onnx (or .tflite) file, by default models/hey_vyasa.onnx for "Hey Vyasa", or the
+name of one of openWakeWord's pretrained models, downloaded once. The wake-word code follows jarvis by
+Muhammad / Theycallmeinsane (MIT). If nothing loads, Vyasa falls back to push-to-talk.
 
 detect() takes an optional threshold, so the caller can be stricter while music plays or while Vyasa is
 speaking (barge-in), and it keeps the last score for the wake-word meter.
@@ -10,6 +10,7 @@ speaking (barge-in), and it keeps the last score for the wake-word meter.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from pathlib import Path
 
@@ -19,18 +20,17 @@ from ..config import expand
 
 log = logging.getLogger("vyasa.wake")
 CHUNK = 1280  # openWakeWord expects 80 ms chunks at 16 kHz
-PRETRAINED = {"hey_jarvis": "Hey Jarvis", "alexa": "Alexa", "hey_mycroft": "Hey Mycroft", "hey_rhasspy": "Hey Rhasspy"}
 
 
 def phrase_for(model_path: str | Path) -> str:
     """How to say the wake word, for the island and the hints."""
     name = Path(str(model_path)).stem.lower()
-    name = name.split("_v")[0] if name.startswith("hey_jarvis") else name
-    return PRETRAINED.get(name, name.replace("_", " ").title() or "the wake word")
+    name = re.sub(r"_v\d+(?:\.\d+)*$", "", name)            # pretrained files end in a version: _v0.1
+    return name.replace("_", " ").title() or "the wake word"
 
 
 def _bundled(name: str) -> str | None:
-    """openWakeWord 0.4 ships its pretrained models inside the package (resources/models/hey_jarvis_v0.1.onnx)."""
+    """openWakeWord 0.4 ships its pretrained models inside the package (resources/models/<name>_v0.1.onnx)."""
     try:
         import openwakeword
         folder = Path(openwakeword.__file__).parent / "resources" / "models"
@@ -110,3 +110,4 @@ class WakeWord:
         if self.model is not None and hasattr(self.model, "reset"):
             self.model.reset()
         self._buf = np.zeros(0, dtype=np.int16)
+
