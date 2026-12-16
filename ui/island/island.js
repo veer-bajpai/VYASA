@@ -428,7 +428,8 @@ function libraryView() {
       onclick: () => { if (p.key !== vs.current) api("/api/island/voice", "POST", { preset: p.key }).then(loadVoices).catch((e) => { S.lastSay = e.message; render(); }); },
     }, `${p.name} · ${p.desc}`))) : el("div", { class: "empty" }, "Loading voices…"),
     vs && !vs.voice_mode ? el("div", { class: "note" }, "Voices can be changed when Vyasa runs with the microphone (not in typing mode).") : null,
-    wake.available ? el("div", { class: "meter" }, el("span", null, `“${wake.phrase}” score`),
+    wake.available && wake.kind === "spoken" ? el("div", { class: "note" }, `Say “${wake.phrase}”: Vyasa hears it through whisper and chimes when it wakes. For a lighter, always-on check, train “Hey Vyasa” and save it as models/hey_vyasa.onnx (see the README).`)
+      : wake.available ? el("div", { class: "meter" }, el("span", null, `“${wake.phrase}” score`),
       el("div", { class: "track" }, el("div", { class: "fill" }), el("div", { class: "mark", style: `left:${Math.round((wake.threshold || 0.5) * 100)}%` })),
       el("span", { class: "tab score" }, (S.wake.score || 0).toFixed(2)),
       el("span", { class: "mut" }, `trigger ${(wake.threshold || 0.5).toFixed(2)} · ${(wake.threshold_while_media || 0.7).toFixed(2)} while music plays`))
@@ -662,4 +663,3 @@ document.addEventListener("DOMContentLoaded", () => {
   setInterval(() => { if (S.open && S.view === "library") api("/api/island/wake-meter", "POST", { seconds: 60 }).catch(() => {}); }, 50000);
   render();
 });
-

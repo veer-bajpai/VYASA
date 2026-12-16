@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 
 import numpy as np
 
@@ -25,6 +26,7 @@ class STT:
         self.threads = threads
         self.initial_prompt = initial_prompt
         self._model = None
+        self._lock = threading.Lock()      # the wake-word check and a command never transcribe at once
 
     def load(self) -> None:
         if self._model is None:
@@ -33,8 +35,13 @@ class STT:
             self._model = Model(self.model_name, n_threads=self.threads, print_realtime=False,
                                 print_progress=False, redirect_whispercpp_logs_to=None)
 
-    def transcribe(self, audio: np.ndarray) -> str:
-        """audio: int16 mono 16 kHz. Blocking: call from a worker thread."""
+    def transcribe(self, audio: np.ndarray, prompt: str | None = None) -> str:
+        """audio: int16 mono 16 kHz. Blocking: call from a worker thread. `prompt` replaces the usual
+        initial prompt (the "Hey Vyasa" check uses its own)."""
+        with self._lock:
+            return self._transcribe(audio, self.initial_prompt if prompt is None else prompt)
+
+    def _transcribe(self, audio: np.ndarray, initial_prompt: str) -> str:
         self.load()
         if audio.size < 16000 * 0.3:      # under 0.3 s: nothing useful
             return ""
@@ -46,7 +53,7 @@ class STT:
             # commands cut transcription time from ~1.7 s to ~0.6 s in testing, same text.
             kwargs["audio_ctx"] = int(min(1500, max(384, seconds * 50 + 192)))
             kwargs["single_segment"] = True
-        if self.initial_prompt:
-            kwargs["initial_prompt"] = self.initial_prompt
+        if initial_prompt:
+            kwargs["initial_prompt"] = initial_prompt
         segments = self._model.transcribe(pcm, **kwargs)
         return clean_transcript(" ".join(s.text for s in segments))

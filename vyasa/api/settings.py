@@ -60,7 +60,9 @@ def view(vyasa) -> dict:
         "version": __version__, "tools": len(vyasa.registry.tools), "agents": len(AGENTS),
         "models": {"agent": cfg.get("llm.agent_model"), "router": cfg.get("llm.router_model"),
                    "base_url": cfg.get("llm.base_url"), "fallbacks": cfg.get("llm.fallback_models", {})},
-        "voice": {"wake_word": "trained" if wake.exists() else "not trained: push-to-talk",
+        "voice": {"wake_word": "trained" if wake.exists() else (
+                      "not on: push-to-talk" if str(cfg.get("voice.wake_word.spoken", "auto")).lower() == "off"
+                      or not cfg.get("voice.wake_word.enabled", True) else "on (heard by whisper)"),
                   "push_to_talk": cfg.get("voice.push_to_talk_hotkey"), "kill_switch": cfg.get("voice.kill_switch_hotkey"),
                   "stt": cfg.get("voice.stt.model"), "tts": Path(str(cfg.get("voice.tts.voice_path", ""))).stem,
                   "follow_up_s": cfg.get("voice.follow_up_window_s"), "barge_in": cfg.get("voice.barge_in.enabled")},

@@ -3,7 +3,7 @@
     python -m vyasa --text     type commands instead of speaking (no audio needed)
     python -m vyasa desktop    the desktop app window (add --text to type instead of speaking)
     python -m vyasa island     the island: a small bar at the top of the screen (add --text to type)
-    python -m vyasa wake-test  live wake-word score meter, to tune the threshold for your microphone
+    python -m vyasa wake-test  live wake-word meter: test "Hey Vyasa" with your microphone
     python -m vyasa tui        the animated hex hive face in this terminal (add --text to type)
     python -m vyasa check      check models, llama-swap, audio devices
     python -m vyasa latency    p50 / p95 voice latency from your logged turns
@@ -138,15 +138,27 @@ async def _check() -> int:
     raw_wake = str(cfg.get("voice.wake_word.model_path", "models/hey_vyasa.onnx"))
     if raw_wake.endswith((".onnx", ".tflite")):
         wake = expand(raw_wake)
-        line(True, "Wake word model", f"{wake} found" if wake.exists() else "not trained yet: push-to-talk only")
+        spoken = str(cfg.get("voice.wake_word.spoken", "auto")).lower()
+        if wake.exists():
+            line(True, "Wake word “Hey Vyasa”", f"trained model {wake}")
+        elif spoken == "off":
+            line(True, "Wake word “Hey Vyasa”", "model not trained and spoken check off: push-to-talk only")
+        else:
+            line(True, "Wake word “Hey Vyasa”", "on, heard by whisper (train models/hey_vyasa.onnx for a lighter check)")
     else:
         from .voice.wakeword import phrase_for
         line(True, "Wake word", f"openWakeWord's built-in “{phrase_for(raw_wake)}” (downloads once)")
     from .voice import presets
     choice = presets.load_choice(cfg.data_dir, str(cfg.get("voice.preset", "vyasa")))
     vf = presets.voice_file(choice)
-    line(True, f"Voice preset {choice}", "built-in Windows voice" if vf is None else
-         (str(vf) if vf.exists() else "not downloaded yet: downloads once when Vyasa starts"))
+    fish_env = str(cfg.get("voice.fish.api_key_env", presets.FISH_KEY_ENV))
+    line(True, f"Fish Audio key ({fish_env})", "set" if presets.fish_key(fish_env) else
+         "not set: the Fish Audio voice falls back to the local voice")
+    if choice == "fish":
+        line(True, "Voice preset fish", "Fish Audio, online: what Vyasa says is sent to fish.audio")
+    else:
+        line(True, f"Voice preset {choice}", "built-in Windows voice" if vf is None else
+             (str(vf) if vf.exists() else "not downloaded yet: downloads once when Vyasa starts"))
     for mod, label in (("pywhispercpp", "whisper.cpp (pywhispercpp)"), ("piper", "Piper TTS"),
                        ("openwakeword", "openWakeWord"), ("webrtcvad", "WebRTC VAD"),
                        ("sounddevice", "sounddevice")):
@@ -268,4 +280,3 @@ def cli(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     main()
-

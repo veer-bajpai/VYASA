@@ -76,22 +76,34 @@ Press **Ctrl+Space** and speak. The face opens at http://127.0.0.1:8765. If llam
 
 ## Wake word and voice
 
-Vyasa wakes on **"Hey Vyasa"**. openWakeWord has no ready-made model for that phrase, so you train it once:
+Vyasa wakes on **"Hey Vyasa"** in every voice command: `vyasa`, `vyasa island`, `vyasa app` and `vyasa web`
+(`vyasa text` is typing only). When it wakes it plays a short rising chime: that's your cue to speak. Music is
+turned down first so you hear it, and the microphone ignores the chime itself. You can also say it all in one
+breath ("Hey Vyasa, open Chrome") or pause after "Hey Vyasa" and then give the command.
+
+It works straight away, with no training: until a trained model exists, Vyasa listens for short bursts of
+speech and checks them with whisper (about half a second each on the CPU). Only bursts that *start* with
+"Hey Vyasa" wake it, so talking about Vyasa mid-sentence doesn't. Set `voice.wake_sound` to `none` to turn the
+chime off, or to a 16-bit `.wav` file of your own.
+
+For a lighter check that is always on, even while music plays, train an openWakeWord model once:
 
 1. Open openWakeWord's [Colab training notebook](https://colab.research.google.com/drive/1q1oe2zOyZp7UsB3jJiQ1IFn8z5YfjwEb?usp=sharing) (free, under an hour, no GPU of your own needed).
 2. Enter `hey vyasa` as the wake word (if the sample voices say it oddly, try `hey vee yah sah`) and run it.
 3. Download the `.onnx` file, rename it `hey_vyasa.onnx` and put it in the `models` folder.
 4. Restart Vyasa. `python -m vyasa check` should now say the wake word model was found.
 
-Until `models/hey_vyasa.onnx` exists, Vyasa uses push-to-talk (Ctrl+Space). Tune it for your microphone with:
+Ctrl+Space (push-to-talk) always works too. Try the wake word and hear the chime with:
 
 ```powershell
 .\.venv\Scripts\python.exe -m vyasa wake-test        # or: vyasa wake-test
 ```
 
-Say it a few times from where you sit; set `voice.wake_word.threshold` a little under your scores. While music or
+Without a trained model it prints what whisper heard each time and chimes when it wakes. With one, it shows a
+score meter: say it a few times from where you sit and set `voice.wake_word.threshold` a little under your scores. While music or
 a video plays the trigger is stricter (`threshold_while_media`, 0.7), and while Vyasa talks you interrupt it by
-saying the wake word (`barge_in.mode: wake`, at 0.8, so its own voice on your speakers can't). Use
+saying the wake word (`barge_in.mode: wake`, at 0.8, so its own voice on your speakers can't; this needs the
+trained model). Use
 `barge_in.mode: speech` with headphones if you'd rather interrupt with any word.
 
 `voice.wake_word.model_path` can also name one of openWakeWord's pretrained models (for example `hey_mycroft`),
@@ -101,6 +113,20 @@ which downloads once and needs no training.
 Amy (female, American), or the built-in Windows voice. A voice you haven't used yet is downloaded once (about
 60 MB). If one can't load, Vyasa falls back to the voice in `voice.tts.voice_path`, then to the Windows voice,
 so it never goes mute. The HD voices from jarvis need an NVIDIA GPU, so they're left out.
+
+**Fish Audio (online voice):** say "switch to the Fish voice" (or pick Fish Audio in the island's Library).
+It is the one voice that isn't local: the text Vyasa speaks is sent to fish.audio, so it's never the default.
+Put your key in the `FISH_API_KEY` environment variable (the name Fish Audio's own SDKs use), once, in
+PowerShell, then open a new terminal:
+
+```powershell
+setx FISH_API_KEY "your-fish-audio-key"
+```
+
+The key is only ever read from that variable, never from a file, and is kept out of the logs and of the
+commands Vyasa runs. Settings are under `voice.fish`: `reference_id` picks a voice from fish.audio (the id
+in `fish.audio/m/<id>`), and `model` is the free tier `s2.1-pro-free` by default. If Fish Audio can't be
+reached or refuses a request, that sentence is spoken by the local Vyasa voice.
 
 ## The island
 
@@ -191,4 +217,3 @@ powershell -ExecutionPolicy Bypass -File scripts\audit-deps.ps1   # known vulner
 - Memory lives only in `data/memory.db` on your PC. Passwords, keys and card numbers are never stored; health, money and identity facts wait for your approval. Deleting a memory removes it from the file too.
 - Vyasa is local-only. Cloud models are off; if you ever enable them, each request needs your approval after a redacted preview.
 - The API listens on 127.0.0.1 only and refuses other hosts. Other websites can't read the live feed or send commands. See `docs/AUDIT.md`.
-

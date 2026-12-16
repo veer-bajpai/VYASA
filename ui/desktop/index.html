@@ -613,7 +613,7 @@
     $('about-v').textContent = 'Vyasa ' + s.version;
     $('about-h').textContent = 'Desktop app · ' + s.tools + ' tools · ' + s.agents + ' agents · data in ' + s.data_dir;
     var v = clear($('voice')), vo = s.voice;
-    row(v, 'Wake word', '“Hey Vyasa” model ' + vo.wake_word, el('span', 'chip ' + (/not/.test(vo.wake_word) ? 'a' : 'g'), /not/.test(vo.wake_word) ? 'push-to-talk' : 'on'));
+    row(v, 'Wake word', '“Hey Vyasa” ' + vo.wake_word, el('span', 'chip ' + (/not/.test(vo.wake_word) ? 'a' : 'g'), /not/.test(vo.wake_word) ? 'push-to-talk' : 'on'));
     row(v, 'Push to talk', 'Hold or press to speak', el('span', 'kbd', String(vo.push_to_talk || '').toUpperCase()));
     row(v, 'Speech recognition', 'whisper.cpp ' + vo.stt, el('span'));
     row(v, 'Voice', 'Piper ' + vo.tts, el('span'));

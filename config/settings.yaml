@@ -35,14 +35,21 @@ voice:
   output_device: null
   sample_rate: 16000
   preset: vyasa               # vyasa (male, British) | friday (female, British) | amy (female, American) | windows
+                              # | fish (Fish Audio, online: needs FISH_API_KEY; what Vyasa says goes to fish.audio)
                               # change any time: "switch to the female voice", or the island's Library
-  wake_word:
+  wake_word:                  # "Hey Vyasa" wakes every voice command: vyasa, vyasa island, vyasa app, vyasa web
     enabled: true
-    model_path: "models/hey_vyasa.onnx"   # "Hey Vyasa": train it once (see README) and save it here.
-                              # Until the file exists, Vyasa uses push-to-talk (ctrl+space).
+    model_path: "models/hey_vyasa.onnx"   # a trained "Hey Vyasa" model (see README): the lightest, always-on check
+    spoken: auto              # auto = until that file exists, hear "Hey Vyasa" through whisper instead;
+                              # on = always use whisper too; off = model only (push-to-talk without it)
+    spoken_prompt: "Hey Vyasa."   # helps whisper spell the name when checking for the wake word
+    spoken_pause_ms: 450      # the pause after "Hey Vyasa" that ends the check (you can also keep talking)
+    spoken_max_s: 6           # longer stretches of talk aren't checked (saves CPU, and stops videos waking it)
+    spoken_while_media: true  # also listen for it while music or a video plays
     threshold: 0.5            # raise if it wakes by itself, lower if it misses you (python -m vyasa wake-test)
     threshold_while_media: 0.7   # stricter while music or a video plays, so its audio can't wake Vyasa
     cooldown_s: 1.5
+  wake_sound: chime           # played when Vyasa wakes, to say "I'm listening": chime | none | a .wav file of your own
   push_to_talk_hotkey: "ctrl+space"
   kill_switch_hotkey: "ctrl+alt+v"
   vad:
@@ -54,6 +61,12 @@ voice:
     model: "base.en"          # whisper.cpp model name; try "small.en" if your CPU is fast enough
     threads: 4
     initial_prompt: "Vyasa, Hey Vyasa, VS Code, Chrome, Resolva, RepoPilot, EventForge, GitHub, PowerShell."
+  fish:                       # the "fish" preset: Fish Audio's online voice ("switch to the Fish voice")
+    api_key_env: FISH_API_KEY # the key is read from this environment variable (Fish Audio's own name), never a file
+    reference_id: ""          # a voice ID from fish.audio (the id in fish.audio/m/<id>); "" = their default voice
+    model: "s2.1-pro-free"    # the free developer tier; "" = Fish Audio's default (paid) model, e.g. s2.1-pro
+    latency: balanced         # low | balanced | normal (normal = best quality, slowest)
+    timeout_s: 15             # after this, that sentence is spoken by the local voice instead
   tts:
     voice_path: "models/piper/en_GB-alan-medium.onnx"   # used if the preset's voice can't load
     length_scale: 1.0         # >1 slower, <1 faster
@@ -107,4 +120,3 @@ paths:
 
 agents:
   run_timeout_s: 300        # a whole plan stops after this long
-

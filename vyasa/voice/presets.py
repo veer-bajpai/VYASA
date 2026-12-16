@@ -5,6 +5,11 @@ Every preset is an open Piper voice that runs on the CPU. A missing voice file i
 rhasspy/piper-voices repository (the same place scripts/install-all.ps1 gets the default one); after that it
 runs offline. If a Piper voice can't load, Vyasa falls back to the built-in Windows voice so it never goes mute.
 The HD (Kokoro) voices from jarvis are left out on purpose: they need an NVIDIA GPU to speak in real time.
+
+One preset is online: "fish" speaks through Fish Audio (fish.audio). It sends the text Vyasa says to their
+servers, so you choose it yourself ("switch to the Fish voice"); it is never the default. Its key is read from
+the FISH_API_KEY environment variable, the name Fish Audio's own SDKs use, never from a file. Without the key,
+or when Fish Audio can't be reached, Vyasa speaks with the local Vyasa voice instead.
 """
 from __future__ import annotations
 
@@ -26,12 +31,15 @@ PRESETS: dict[str, dict] = {
     "friday": {"piper": "en_GB-jenny_dioco-medium", "desc": "female, British"},
     "amy": {"piper": "en_US-amy-medium", "desc": "female, American"},
     "windows": {"piper": None, "desc": "built-in Windows voice"},
+    "fish": {"piper": None, "online": True, "desc": "Fish Audio, online"},
 }
+FISH_KEY_ENV = "FISH_API_KEY"
 ALIASES = {"male": "vyasa", "man": "vyasa", "boy": "vyasa", "female": "friday", "woman": "friday",
            "girl": "friday", "lady": "friday", "british": "friday", "american": "amy", "us": "amy",
            "default": "vyasa", "system": "windows", "built in": "windows", "built-in": "windows",
-           "microsoft": "windows", "sapi": "windows"}
-ORDER = ["vyasa", "friday", "amy", "windows"]
+           "microsoft": "windows", "sapi": "windows", "fish audio": "fish", "fishaudio": "fish",
+           "online": "fish", "cloud": "fish"}
+ORDER = ["vyasa", "friday", "amy", "windows", "fish"]
 
 
 def resolve(name: str | None) -> str | None:
@@ -72,11 +80,29 @@ def ensure(preset: str, fetch=urllib.request.urlretrieve) -> Path | None:
     return path
 
 
+def display_name(key: str) -> str:
+    return {"windows": "the Windows voice", "fish": "Fish Audio"}.get(key, key.title())
+
+
+def fish_key(env_name: str | None = None) -> str | None:
+    """The Fish Audio API key from its environment variable, or None. Never printed or logged."""
+    import os
+    return (os.environ.get(env_name or FISH_KEY_ENV) or "").strip() or None
+
+
+def _ready(k: str) -> bool:
+    if k == "windows":
+        return True
+    if PRESETS[k].get("online"):
+        return fish_key() is not None
+    return bool(voice_file(k) and voice_file(k).exists())
+
+
 def public(current: str) -> dict:
+    names = {"windows": "Windows", "fish": "Fish Audio"}
     return {"current": current,
-            "presets": [{"key": k, "name": k.title() if k != "windows" else "Windows",
-                         "desc": PRESETS[k]["desc"],
-                         "downloaded": k == "windows" or bool(voice_file(k) and voice_file(k).exists())}
+            "presets": [{"key": k, "name": names.get(k, k.title()), "desc": PRESETS[k]["desc"],
+                         "downloaded": _ready(k), "online": bool(PRESETS[k].get("online"))}
                         for k in ORDER]}
 
 
@@ -92,4 +118,3 @@ def load_choice(data_dir: Path, default: str) -> str:
 def save_choice(data_dir: Path, preset: str) -> None:
     data_dir.mkdir(parents=True, exist_ok=True)
     (data_dir / "voice.json").write_text(json.dumps({"preset": preset}), encoding="utf-8")
-

@@ -540,3 +540,50 @@ Your request: change the wake word from "Hey Jarvis" to "Hey Vyasa" and rename J
 - Kept on purpose: the credits to the jarvis project by Muhammad / Theycallmeinsane (NOTICE.md and the "after
   jarvis (MIT)" lines in the code), which its MIT licence asks for, and the history entries above.
 - Tests: tests/test_island.py updated (Vyasa phrases, one new check that "as a reminder ..." isn't cut).
+
+## v0.15.1 update 2: "Hey Vyasa" works without training, and chimes when it wakes (2026-12-16)
+
+Your request: the "Hey Vyasa" wake word in every Vyasa command (vyasa, vyasa island, vyasa app), with a sound
+to confirm Vyasa has started listening.
+
+- Why it didn't wake before: every voice command already listened for the wake word, but only through a trained
+  `models/hey_vyasa.onnx`. Without that file, all of them fell back to Ctrl+Space, so the wake chime never played.
+- Spoken wake word (`vyasa/voice/wakeword.py`, `SpokenWake`, `heard_wake`): while idle, short bursts of speech
+  (up to 6 s) are checked with the whisper model Vyasa already loads; one that starts with "Hey Vyasa" wakes it.
+  `voice.wake_word.spoken: auto` uses this until the trained model exists (`on` / `off` to force it). A burst
+  also ends when the sound drops well below your voice, so a fan or hiss that the VAD calls speech can't hold it
+  open. Checked with real Piper speech (Alan and Amy) through webrtcvad and whisper base.en at three noise levels:
+  all 24 "Hey Vyasa" phrases woke it, none of the 30 other sentences did (including "the visa office", which
+  whisper writes as "the Vyasa office"), about 0.5 s per check on 2 CPU cores.
+- No repeating yourself: "Hey Vyasa, open Chrome" in one breath runs "open Chrome"; if you pause after
+  "Hey Vyasa", what you say while it is checking and chiming is kept for the command.
+- Wake sound (`vyasa/voice/tts.py`, `voice.wake_sound`): a clearer rising three-note bell (0.4 s, louder than the
+  old 0.18-volume beep). Music is turned down before it plays, and the microphone hears silence while it plays,
+  so the chime can't be taken for speech. `none` turns it off; a 16-bit .wav file replaces it. A `wake_heard`
+  event goes to the faces.
+- `whisper` is used by one caller at a time (a lock in `STT`), with its own prompt for the wake check.
+- `check`, `wake-test` (prints what it heard and plays the chime), the settings view, the island's Library and the
+  desktop app now say the wake word is on, not "push-to-talk".
+- Unchanged: interrupting Vyasa by saying "Hey Vyasa" while it talks still needs the trained model (its own voice
+  on your speakers would otherwise go through whisper). `vyasa text` stays typing only.
+- Tests: tests/test_wake_vyasa.py (20).
+
+## v0.15.1 update 3: Fish Audio voice (2026-12-16)
+
+Your request: add your Fish Audio API key to the voice, under the name Fish Audio uses.
+
+- New voice preset `fish` (`vyasa/voice/tts.py`, `FishTTS`): Fish Audio's TTS API, one request per sentence,
+  16-bit mono WAV at 24 kHz, played through the same interruptible speaker. Chosen by saying "switch to the Fish
+  voice" or in the island's Library; never the default, because it is the one online voice.
+- The key is read only from the `FISH_API_KEY` environment variable, the name in Fish Audio's docs and SDKs
+  (`voice.fish.api_key_env`). It is not written to any file in the repo. It was already covered by the existing
+  safety rules: `run_command` strips `*_API_KEY` variables, and log redaction blanks `sk-...` keys. `FishTTS`'s
+  repr leaves it out too.
+- Settings `voice.fish`: `reference_id` (voice; empty = default), `model` (`s2.1-pro-free`), `latency`
+  (`balanced`), `timeout_s`. Speed follows `voice.tts.length_scale`.
+- Falls back to the local Vyasa voice per sentence on any failure (no internet, 401 bad key, 402 no credit,
+  400 bad voice ID, 429), warning once. Without the key the preset loads the local voice, and asking for it
+  says the key is needed.
+- `check` says whether `FISH_API_KEY` is set (never its value).
+- Live check with your key on the free model: works; 0.5 to 1.2 s before a typical sentence starts.
+- Tests: tests/test_fish_voice.py (5).

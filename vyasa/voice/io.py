@@ -137,7 +137,8 @@ class VoiceIO:
         from .media import Ducker, MediaWatch
         from .stt import STT
         from .tts import Speaker
-        from .wakeword import WakeWord
+        from .tts import load_wav
+        from .wakeword import SpokenWake, WakeWord
 
         self.cfg, self.bus, self.latency = cfg, bus, latency
         v = lambda k, d=None: cfg.get(f"voice.{k}", d)  # noqa: E731
@@ -149,6 +150,22 @@ class VoiceIO:
                                on_level=lambda x: bus.emit_threadsafe("level", level=x, source="tts"))
         self.wake = WakeWord(v("wake_word.model_path", "models/hey_vyasa.onnx"), v("wake_word.threshold", 0.5),
                              float(v("wake_word.cooldown_s", 1.5))) if v("wake_word.enabled", True) else None
+        # "Hey Vyasa" heard through whisper: on when the trained model isn't there (auto), always (on) or never (off).
+        spoken = str(v("wake_word.spoken", "auto")).lower()
+        use_spoken = v("wake_word.enabled", True) and (
+            spoken in ("on", "true", "always") or (spoken == "auto" and not (self.wake and self.wake.available)))
+        self.spoken = SpokenWake(EndOfSpeech(v("vad.aggressiveness", 2), int(v("wake_word.spoken_pause_ms", 450))),
+                                 max_s=float(v("wake_word.spoken_max_s", 6))) if use_spoken else None
+        self.spoken_prompt = str(v("wake_word.spoken_prompt", "Hey Vyasa."))
+        self.spoken_while_media = bool(v("wake_word.spoken_while_media", True))
+        self._checking = False                        # a burst is being transcribed (one at a time)
+        self._carry: list[np.ndarray] | None = None   # audio after "Hey Vyasa", kept for the command
+        self._pending: str | None = None              # "Hey Vyasa, open Chrome": the "open Chrome" part
+        # The sound when Vyasa wakes: "chime" (built in), "none", or a .wav file of your own.
+        sound = str(v("wake_sound", "chime") or "none")
+        self.wake_sound_on = sound.lower() not in ("none", "off", "false")
+        self.wake_sound = load_wav(expand(sound)) if sound.lower().endswith(".wav") else None
+        self._chiming = False                         # the mic hears silence while the chime plays
         self.media_threshold = float(v("wake_word.threshold_while_media", 0.7))
         self.media = MediaWatch()
         self.ducker = Ducker(float(v("ducking.level", 0.3))) if v("ducking.enabled", True) else None
@@ -184,9 +201,11 @@ class VoiceIO:
     # ---------- what the island shows ----------
     def public(self) -> dict:
         from . import presets
-        w = self.wake
+        w = self.wake if (self.wake and self.wake.available) else None
+        sp = getattr(self, "spoken", None)
+        phrase = w.phrase if w else (sp.phrase if sp else (self.wake.phrase if self.wake else ""))
         return {"mode": "voice", "preset": self.preset, "voice": presets.PRESETS[self.preset]["desc"],
-                "wake": {"phrase": w.phrase if w else "", "available": bool(w and w.available),
+                "wake": {"phrase": phrase, "available": bool(w or sp), "kind": "model" if w else "spoken" if sp else "",
                          "threshold": w.threshold if w else None, "threshold_while_media": self.media_threshold},
                 "media_playing": self.media.playing, "ptt": self.cfg.get("voice.push_to_talk_hotkey", "ctrl+space")}
 
@@ -198,7 +217,7 @@ class VoiceIO:
     def _load_tts(self, preset: str):
         from .tts import build_tts
         tts, used = build_tts(preset, self.length_scale, expand(self.cfg.get("voice.tts.voice_path"))
-                              if self.cfg.get("voice.tts.voice_path") else None)
+                              if self.cfg.get("voice.tts.voice_path") else None, fish=self.cfg.get("voice.fish", {}))
         return tts, used
 
     async def _on_voice_switch(self, event: dict) -> None:
@@ -242,8 +261,13 @@ class VoiceIO:
         self._stream.start()
         self._task = asyncio.create_task(self._dispatch())
         self._register_hotkeys(loop)
-        how = "wake word or " if (self.wake and self.wake.available) else ""
-        log.info("Listening. Use the %spush-to-talk hotkey (%s).", how, self.cfg.get("voice.push_to_talk_hotkey"))
+        if self.wake and self.wake.available:
+            how = f"say “{self.wake.phrase}” or use "
+        elif self.spoken:
+            how = f"say “{self.spoken.phrase}” (heard by whisper; train models/hey_vyasa.onnx for a lighter check) or use "
+        else:
+            how = "use "
+        log.info("Listening: %sthe push-to-talk hotkey (%s).", how, self.cfg.get("voice.push_to_talk_hotkey"))
 
     async def stop(self) -> None:
         self.media.stop()
@@ -273,13 +297,26 @@ class VoiceIO:
     async def _dispatch(self) -> None:
         while True:
             frame = await self.q.get()
+            if self._chiming:                            # don't record our own chime as speech
+                frame = np.zeros_like(frame)
             self.preroll.append(frame)
+            if self._carry is not None and self.mode != "record":
+                self._carry.append(frame)
+                if len(self._carry) > 340:               # ~10 s: nobody is listening for it any more
+                    self._carry = None
             if self.mode == "idle":
-                if self.wake is not None:
+                if self.wake is not None and self.wake.available:
                     limit = max(self.wake.threshold, self.media_threshold) if self.media.playing else None
                     if self.wake.detect(frame, limit):
+                        self._carry = []
                         self._fire_trigger("wake")
                     self._meter()
+                if self.spoken is not None and (self.spoken_while_media or not self.media.playing):
+                    burst = self.spoken.feed(frame)
+                    if burst is not None and not self._checking:
+                        self._checking = True
+                        self._carry = []                 # keep what you say next while the burst is checked
+                        asyncio.create_task(self._check_spoken(burst))
             elif self.mode == "record":
                 self._on_record_frame(frame)
             elif self.mode == "speak" and self.barge_enabled:
@@ -288,6 +325,25 @@ class VoiceIO:
                         self._cancel.set()
                 elif self.barge.update(frame):
                     self._cancel.set()
+
+    async def _check_spoken(self, burst: np.ndarray) -> None:
+        """Was that burst "Hey Vyasa"? Runs whisper on a worker thread; wakes Vyasa if so."""
+        from .wakeword import heard_wake
+        try:
+            text = await asyncio.get_running_loop().run_in_executor(
+                None, lambda: self.stt.transcribe(burst, prompt=self.spoken_prompt))
+        except Exception as e:
+            log.debug("Wake check failed: %s", e)
+            text = ""
+        finally:
+            self._checking = False
+        hit, rest = heard_wake(text)
+        if hit and self.mode == "idle":
+            log.info("Wake word heard: %r", text)
+            self._pending = rest or None
+            self._fire_trigger("wake")
+        else:
+            self._carry = None
 
     def _meter(self) -> None:
         """While the island's wake-word meter is open, send the live score about 5 times a second."""
@@ -324,6 +380,9 @@ class VoiceIO:
             await asyncio.get_running_loop().run_in_executor(None, self.ducker.restore)
         if self.wake is not None:
             self.wake.reset()
+        if self.spoken is not None:
+            self.spoken.reset()
+        self._carry, self._pending = None, None
         self.mode = "idle"
         try:
             return await self._trigger
@@ -334,11 +393,21 @@ class VoiceIO:
         self._no_speech_timeout = no_speech_timeout or self.default_timeout
         if self.ducker:                                   # music down while you talk (restored when idle)
             await asyncio.get_running_loop().run_in_executor(None, self.ducker.duck)
+        pending, self._pending = self._pending, None
+        carry, self._carry = self._carry, None
+        if pending:                                       # "Hey Vyasa, open Chrome" in one breath
+            await self.bus.emit("level", level=0.0, source="mic")
+            return pending
         self.eos.reset()
-        self._rec = list(self.preroll)
+        self._rec = []
         self._rec_started_at = time.monotonic()
         self._record_done = asyncio.get_running_loop().create_future()
-        self.mode = "record"
+        for f in (carry if carry is not None else list(self.preroll)):   # what you said right after waking it
+            self._on_record_frame(f)
+        if self._record_done.done():                      # the whole command was already in the carry
+            self.mode = "off"
+        else:
+            self.mode = "record"
         try:
             got_speech = await self._record_done
         finally:                      # also on cancellation (approval answered on the face)
@@ -360,6 +429,8 @@ class VoiceIO:
         self.barge.reset()
         if self.wake is not None:
             self.wake.reset()
+        if self.spoken is not None:
+            self.spoken.reset()
         previous = self.mode          # "idle" when an announcement interrupts waiting for the wake word
         self.mode = "speak"
         audio_q: asyncio.Queue = asyncio.Queue(maxsize=2)
@@ -406,7 +477,21 @@ class VoiceIO:
             return list(self.tts.synth(text))
 
     async def chime(self, kind: str) -> None:
-        await asyncio.get_running_loop().run_in_executor(None, self.speaker.chime, kind)
+        loop = asyncio.get_running_loop()
+        if kind != "wake":
+            await loop.run_in_executor(None, self.speaker.chime, kind)
+            return
+        # The "I'm listening" sound after "Hey Vyasa" or the hotkey: music goes down first so it is heard.
+        if self.ducker:
+            await loop.run_in_executor(None, self.ducker.duck)
+        await self.bus.emit("wake_heard")
+        if not self.wake_sound_on:
+            return
+        self._chiming = True
+        try:
+            await loop.run_in_executor(None, lambda: self.speaker.chime("wake", self.wake_sound))
+        finally:
+            self._chiming = False
 
 
 def list_devices() -> str:
@@ -418,4 +503,3 @@ def list_devices() -> str:
 
 
 __all__ = ["TextIO", "VoiceIO", "list_devices"]
-
