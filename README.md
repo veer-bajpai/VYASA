@@ -7,7 +7,7 @@ A voice-first AI agent that runs entirely on your Windows PC: no cloud and no AP
 | Works now | Comes next |
 |---|---|
 | Voice loop: "Hey Vyasa" (once its model is trained), Ctrl+Space, end-of-speech detection, whisper.cpp, Piper | 1.0: tick docs/RELEASE.md on your PC |
-| Voice features from jarvis (MIT): interrupt by saying "Hey Vyasa", stricter wake word while music plays, music turned down while it listens and talks, "One moment." when the model is slow, 4 voices you switch by asking, wake-word meter | Train "Hey Vyasa" once (see below); push-to-talk until then |
+| Voice features from jarvis (MIT): interrupt by saying "Hey Vyasa", stricter wake word while music plays, music turned down while it listens and talks, "One moment." when the model is slow, your own named Fish Audio voices you switch by name, wake-word meter | Train "Hey Vyasa" once (see below); push-to-talk until then |
 | The island (`vyasa island`): an always-on-top bar in urPal's style with Home, live steps, approval cards, Old / New file previews, task history with Run again, Library and Autopilot | |
 | Three-tier brain: instant rules → Qwen 0.5B router (schema-checked JSON) → Qwen 3B chat | Remote access (only after pairing, auth and encryption) |
 | 58 tools: apps, windows, files and folders, allowlisted commands (git, python, pip, npm, pytest), Windows settings (dark mode, Wi-Fi, Bluetooth, Settings pages), web, volume, media, timers, notes, to-dos, tasks, screen reading, memory, clicking and typing in apps, its own browser | |
@@ -70,7 +70,7 @@ Press **Ctrl+Space** and speak. The face opens at http://127.0.0.1:8765. If llam
 | "Open notepad, then type hello, then press ctrl+s" | A multi-step plan; steps after "and also" run alongside the previous one. Watch it at http://127.0.0.1:8765/swarm |
 | "Agent: put call mom on my list and read me the list" | Qwen plans the steps; Vyasa reads the plan back and runs it only after your yes |
 | "Hey Vyasa" (while Vyasa is talking) | Interrupts it and listens |
-| "Switch to the female voice" / "Use the male voice" / "What voices do you have?" | Changes the voice (Vyasa, Friday, Amy, Windows); remembered after a restart |
+| "Switch to Sarah" / "Use Harry" / "What voices do you have?" | Changes to one of your voices by its name; remembered after a restart |
 | "Write a packing list for Goa in Notepad" | Qwen writes it, saves it in Documents and opens it; changing an existing file shows Old / New first |
 | "Stop" / "Never mind" | Cancels |
 
@@ -109,24 +109,41 @@ trained model). Use
 `voice.wake_word.model_path` can also name one of openWakeWord's pretrained models (for example `hey_mycroft`),
 which downloads once and needs no training.
 
-**Voices** (all local, Piper, on the CPU): Vyasa (male, British, the default), Friday (female, British),
-Amy (female, American), or the built-in Windows voice. A voice you haven't used yet is downloaded once (about
-60 MB). If one can't load, Vyasa falls back to the voice in `voice.tts.voice_path`, then to the Windows voice,
-so it never goes mute. The HD voices from jarvis need an NVIDIA GPU, so they're left out.
+**How Vyasa hears you** (`voice.listening`, all local on the CPU; `vyasa setup-listening` downloads two small
+models once, about 10 MB):
 
-**Fish Audio (online voice):** say "switch to the Fish voice" (or pick Fish Audio in the island's Library).
-It is the one voice that isn't local: the text Vyasa speaks is sent to fish.audio, so it's never the default.
-Put your key in the `FISH_API_KEY` environment variable (the name Fish Audio's own SDKs use), once, in
-PowerShell, then open a new terminal:
+- **Silero VAD** tells speech from noise, so fans, typing and music don't hold the microphone open and your first
+  word isn't missed.
+- **Smart Turn v3** knows when you've finished: pause mid-sentence ("open VS Code and... my projects folder") and
+  it keeps listening; finish and it answers right away, with no fixed wait.
+- **Volume boost** raises a quiet or distant microphone before whisper hears it.
+- **Name hints**: your voices, apps and folders are added to whisper's word list, so names come out right; add
+  more in `extra_hints`.
+
+If the models aren't there, Vyasa listens the old way (WebRTC VAD and a 0.7 s pause). `vyasa check` shows which
+is in use.
+
+**Voices:** Vyasa speaks with seven Fish Audio voices: Selene, Hannah, Adrian, Sarah, Ethan, Laura and Jordan
+(the first one it uses). Say "switch to Selene", "change to Laura" or "use Ethan"; "what voices do you have?"
+lists them. They're in `config/settings.yaml` under `voice.voices`, each a name and its Fish Audio
+`reference_id` (the `<id>` in `fish.audio/m/<id>`); add, rename or remove voices there.
+
+All of them use your one Fish Audio key, from the `FISH_API_KEY` environment variable (the name Fish Audio's own
+SDKs use), set once in PowerShell (then open a new terminal):
 
 ```powershell
 setx FISH_API_KEY "your-fish-audio-key"
 ```
 
-The key is only ever read from that variable, never from a file, and is kept out of the logs and of the
-commands Vyasa runs. Settings are under `voice.fish`: `reference_id` picks a voice from fish.audio (the id
-in `fish.audio/m/<id>`), and `model` is the free tier `s2.1-pro-free` by default. If Fish Audio can't be
-reached or refuses a request, that sentence is spoken by the local Vyasa voice.
+A voice can use a different key with `api_key_env: SOME_VARIABLE`.
+Keys are only read from environment variables, never from the settings file (an `api_key` there is ignored), and are
+kept out of the logs and of the commands Vyasa runs. `vyasa check` lists each voice and whether its key is set.
+These voices are online: what Vyasa says is sent to fish.audio. Shared settings (model, the free tier
+`s2.1-pro-free` by default; latency; timeout) are under `voice.fish`.
+
+Behind them is one local voice (Piper, `voice.tts.voice_path`, then the built-in Windows voice). It isn't one of
+your voices and can't be picked: it only speaks when a voice's key is missing or Fish Audio can't be reached, so
+Vyasa never goes silent.
 
 ## The island
 

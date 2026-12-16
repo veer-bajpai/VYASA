@@ -7,6 +7,7 @@
 #   vyasa web          voice mode, opens the app in your browser
 #   vyasa check        check models, microphone and tools
 #   vyasa wake-test    say "Hey Vyasa" to test the wake word and hear the chime
+#   vyasa setup-listening   download the listening models once (Silero VAD, Smart Turn)
 #   vyasa bench        speed test
 #   vyasa help         this list
 # Extra options pass through, e.g.  vyasa app --text   or   vyasa -v
@@ -30,13 +31,13 @@ switch ($first.ToLower()) {
     { $_ -in @("app", "desktop") }       { & $Start --desktop @rest; break }
     { $_ -in @("island", "bar") }        { & $Start --island @rest; break }
     { $_ -in @("web", "voice") }         { & $Start @rest; break }
-    { $_ -in @("check", "bench", "latency", "wake-test") } {
+    { $_ -in @("check", "bench", "latency", "wake-test", "setup-listening") } {
         Set-Location $Root
         & $Python -m vyasa $first @rest
         break
     }
     { $_ -in @("help", "/?", "-h", "--help") } {
-        Get-Content $PSCommandPath | Select-Object -Skip 1 -First 11 | ForEach-Object { $_.TrimStart("#") }
+        Get-Content $PSCommandPath | Select-Object -Skip 1 -First 12 | ForEach-Object { $_.TrimStart("#") }
         break
     }
     default {

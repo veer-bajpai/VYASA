@@ -28,6 +28,8 @@ class EndOfSpeech:
         self.started = False
         self.speech_ms = 0
         self.silence_ms = 0
+        if hasattr(self.vad, "reset"):           # Silero keeps state between windows; WebRTC doesn't
+            self.vad.reset()
 
     def is_speech(self, frame: np.ndarray) -> bool:
         return bool(self.vad.is_speech(frame.astype(np.int16).tobytes(), SAMPLE_RATE))

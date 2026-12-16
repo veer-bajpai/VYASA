@@ -39,47 +39,31 @@ def allowed(cfg):
     return p
 
 
-# ---------- voices ----------
-@pytest.mark.parametrize("said, key", [("the female voice", "friday"), ("male", "vyasa"), ("Amy", "amy"),
-                                       ("American", "amy"), ("windows voice", "windows"), ("robot", None)])
-def test_voice_names_resolve(said, key):
-    assert presets.resolve(said) == key
+# ---------- voices (your named Fish Audio voices; see tests/test_fish_voice.py) ----------
+@pytest.fixture
+def two_voices():
+    presets.register({"sarah": {"reference_id": "s1"}, "harry": {"reference_id": "h1"}})
+    yield
+    presets.register({})
 
 
-def test_voice_downloads_once_then_stays_local(tmp_path, monkeypatch):
-    monkeypatch.setattr(presets, "VOICE_DIR", str(tmp_path / "piper"))
-    fetched = []
-
-    def fetch(url, dest):
-        fetched.append(url)
-        Path(dest).write_bytes(b"x")
-    p = presets.ensure("friday", fetch)
-    assert p.name == "en_GB-jenny_dioco-medium.onnx" and p.exists() and p.with_suffix(".onnx.json").exists()
-    assert fetched[0].startswith("https://huggingface.co/rhasspy/piper-voices/") and len(fetched) == 2
-    presets.ensure("friday", fetch)
-    assert len(fetched) == 2                              # no second download
-    assert presets.ensure("windows", fetch) is None
-
-
-def test_voice_choice_survives_restart(tmp_path):
-    assert presets.load_choice(tmp_path, "vyasa") == "vyasa"
-    presets.save_choice(tmp_path, "amy")
-    assert presets.load_choice(tmp_path, "vyasa") == "amy"
+def test_voice_choice_survives_restart(tmp_path, two_voices):
+    assert presets.load_choice(tmp_path, "") == "sarah"            # nothing chosen yet: the first voice
+    presets.save_choice(tmp_path, "harry")
+    assert presets.load_choice(tmp_path, "") == "harry"
     (tmp_path / "voice.json").write_text("{bad", encoding="utf-8")
-    assert presets.load_choice(tmp_path, "vyasa") == "vyasa"
+    assert presets.load_choice(tmp_path, "harry") == "harry"
 
 
-def test_voice_falls_back_to_windows_so_vyasa_never_goes_mute():
+def test_voice_falls_back_to_the_local_voice_so_vyasa_never_goes_mute(monkeypatch, two_voices):
     class FakeSapi:
         loaded = False
 
         def load(self):
             FakeSapi.loaded = True
-
-    def broken(_):
-        raise OSError("no internet")
-    tts, used = build_tts("friday", ensure=broken, configured_path="/nope/voice.onnx", sapi_factory=FakeSapi)
-    assert used == "windows" and FakeSapi.loaded
+    monkeypatch.delenv("FISH_API_KEY_SARAH", raising=False)
+    tts, used = build_tts("sarah", configured_path="/nope/voice.onnx", sapi_factory=FakeSapi)
+    assert used == "local" and FakeSapi.loaded
 
 
 def test_speech_is_cleaned():
@@ -139,32 +123,35 @@ def test_ducking_is_a_no_op_without_windows_audio():
 
 # ---------- rules ----------
 @pytest.mark.parametrize("said, tool, args", [
-    ("Hey Vyasa, switch to the female voice", "switch_voice", {"voice": "female"}),
-    ("use the male voice", "switch_voice", {"voice": "male"}),
+    ("Hey Vyasa, switch to the sarah voice", "switch_voice", {"voice": "sarah"}),
+    ("use the harry voice", "switch_voice", {"voice": "harry"}),
+    ("switch to sarah", "switch_voice", {"voice": "sarah"}),
+    ("Hey Vyasa, change to Harry", "switch_voice", {"voice": "harry"}),
     ("what voices do you have", "list_voices", {}),
     ("switch to chrome", "switch_to", {"name": "chrome"}),
     ("write a packing list for goa in notepad", "write_file", {"about": "packing list for goa", "name": "", "open": True}),
     ("Vyasa, open notepad", "open_app", {"name": "notepad"}),
 ])
-def test_new_rules(said, tool, args):
+def test_new_rules(said, tool, args, two_voices):
     assert rules.match(said) == (tool, args)
 
 
-async def test_switching_voice_needs_voice_mode(cfg, bus):
+async def test_switching_voice_needs_voice_mode(cfg, bus, two_voices):
     v = make(cfg, bus)
-    await v.handle("switch to the female voice")
+    await v.handle("switch to the sarah voice")
     assert "typing mode" in v.io.spoken[-1]
 
 
-async def test_switching_voice_through_the_bus(cfg, bus):
+async def test_switching_voice_through_the_bus(cfg, bus, two_voices, monkeypatch):
+    monkeypatch.setenv("FISH_API_KEY_HARRY", "sk-fish-test")
     v = make(cfg, bus)
 
     async def fake_voice_io(e):                          # what VoiceIO does: load it, then save the choice
         presets.save_choice(cfg.data_dir, e["preset"])
     bus.subscribe("voice_switch", fake_voice_io)
-    await v.handle("switch to the female voice")
-    assert presets.load_choice(cfg.data_dir, "vyasa") == "friday"
-    assert "Friday" in v.io.spoken[-1]
+    await v.handle("switch to harry")
+    assert presets.load_choice(cfg.data_dir, "") == "harry"
+    assert "Harry" in v.io.spoken[-1]
 
 
 # ---------- writing files ----------
@@ -316,10 +303,10 @@ def test_glance_history_and_run_again(island):
     assert c.post("/api/island/history/nope/again").status_code == 404
 
 
-def test_voice_and_mic_buttons_need_voice_mode(island):
+def test_voice_and_mic_buttons_need_voice_mode(island, two_voices):
     c, _ = island
     assert c.get("/api/island/voices").json()["voice_mode"] is False
-    assert c.post("/api/island/voice", json={"preset": "friday"}).status_code == 409
+    assert c.post("/api/island/voice", json={"preset": "sarah"}).status_code == 409
     assert c.post("/api/island/voice", json={"preset": "robot"}).status_code == 400
     assert c.post("/api/island/listen").status_code == 409
     assert c.post("/api/island/wake-meter", json={"seconds": 30}).json()["ok"]
@@ -419,4 +406,3 @@ async def test_island_in_a_real_browser(cfg, bus, chromium, allowed):
     finally:
         srv.should_exit = True
         await task
-

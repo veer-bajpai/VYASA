@@ -155,7 +155,7 @@ def mount(app, vyasa, origin_ok, run_text) -> None:
         from ..voice import presets
         io = getattr(vyasa, "io", None)
         current = getattr(io, "preset", None) or presets.load_choice(vyasa.cfg.data_dir,
-                                                                      str(vyasa.cfg.get("voice.preset", "vyasa")))
+                                                                      str(vyasa.cfg.get("voice.preset", "") or ""))
         return {**presets.public(current), "voice_mode": hasattr(io, "tts")}
 
     @app.post("/api/island/voice")
@@ -215,5 +215,3 @@ def _counts(rows: list[dict]) -> dict:
         for s in r.get("steps", []):
             out["kinds"][s.get("kind", "other")] = out["kinds"].get(s.get("kind", "other"), 0) + 1
     return out
-
-

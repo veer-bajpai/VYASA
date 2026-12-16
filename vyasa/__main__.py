@@ -4,6 +4,7 @@
     python -m vyasa desktop    the desktop app window (add --text to type instead of speaking)
     python -m vyasa island     the island: a small bar at the top of the screen (add --text to type)
     python -m vyasa wake-test  live wake-word meter: test "Hey Vyasa" with your microphone
+    python -m vyasa setup-listening  download the listening models once (Silero VAD, Smart Turn)
     python -m vyasa tui        the animated hex hive face in this terminal (add --text to type)
     python -m vyasa check      check models, llama-swap, audio devices
     python -m vyasa latency    p50 / p95 voice latency from your logged turns
@@ -149,16 +150,27 @@ async def _check() -> int:
         from .voice.wakeword import phrase_for
         line(True, "Wake word", f"openWakeWord's built-in “{phrase_for(raw_wake)}” (downloads once)")
     from .voice import presets
-    choice = presets.load_choice(cfg.data_dir, str(cfg.get("voice.preset", "vyasa")))
-    vf = presets.voice_file(choice)
-    fish_env = str(cfg.get("voice.fish.api_key_env", presets.FISH_KEY_ENV))
-    line(True, f"Fish Audio key ({fish_env})", "set" if presets.fish_key(fish_env) else
-         "not set: the Fish Audio voice falls back to the local voice")
-    if choice == "fish":
-        line(True, "Voice preset fish", "Fish Audio, online: what Vyasa says is sent to fish.audio")
-    else:
-        line(True, f"Voice preset {choice}", "built-in Windows voice" if vf is None else
-             (str(vf) if vf.exists() else "not downloaded yet: downloads once when Vyasa starts"))
+    presets.register(cfg.get("voice.voices") or {}, cfg.get("voice.fish.api_key_env"))
+    choice = presets.load_choice(cfg.data_dir, str(cfg.get("voice.preset", "") or ""))
+    if not presets.ORDER:
+        line(True, "Voices", "none set up yet (voice.voices in settings.yaml): the local voice speaks")
+    for k in presets.ORDER:
+        env = presets.key_env(k)
+        has = presets.fish_key(env) is not None
+        line(True, f"Voice {k.title()}" + (" (current)" if k == choice else ""),
+             f"{env} {'set' if has else 'not set: falls back to the local voice'}")
+    from .voice import listening as L
+    for f, label, why in ((L.SILERO_FILE, "Silero VAD (hears speech)", "WebRTC VAD"),
+                          (L.TURN_FILE, "Smart Turn (knows when you've finished)", "a fixed pause")):
+        p = L.model_path(f)
+        line(True, label, str(p) if p.exists() else f"not downloaded: run  vyasa setup-listening  (until then: {why})")
+    try:
+        import onnxruntime  # noqa: F401
+        line(True, "onnxruntime")
+    except Exception:
+        line(False, "onnxruntime", "pip install -r requirements.txt")
+    local = expand(cfg.get("voice.tts.voice_path")) if cfg.get("voice.tts.voice_path") else None
+    line(True, "Local fallback voice", str(local) if local and local.exists() else "built-in Windows voice")
     for mod, label in (("pywhispercpp", "whisper.cpp (pywhispercpp)"), ("piper", "Piper TTS"),
                        ("openwakeword", "openWakeWord"), ("webrtcvad", "WebRTC VAD"),
                        ("sounddevice", "sounddevice")):
@@ -191,7 +203,8 @@ def _tui(tui_run, port: int) -> bool:
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="vyasa", description="Vyasa, your local voice agent")
-    ap.add_argument("command", nargs="?", default="run", choices=["run", "desktop", "island", "tui", "check", "latency", "bench", "wake-test"])
+    ap.add_argument("command", nargs="?", default="run", choices=["run", "desktop", "island", "tui", "check", "latency", "bench", "wake-test",
+                                                               "setup-listening"])
     ap.add_argument("--text", action="store_true", help="type commands instead of speaking")
     ap.add_argument("--no-api", action="store_true", help="don't start the face / web server")
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -210,6 +223,12 @@ def main(argv: list[str] | None = None) -> None:
                                         if not isinstance(h, logging.StreamHandler) or isinstance(h, logging.FileHandler)]
         sys.exit(desktop.run(a.text, port, lambda stop: asyncio.run(_run(a.text, True, stop, headless=True)),
                              open_ui=lambda url: _tui(tui_run, port)))
+    if a.command == "setup-listening":
+        from .voice.listening import fetch
+        got = fetch(force=False)
+        print("Silero VAD:  " + (str(got["silero"]) if "silero" in got else "not downloaded (see the message above)"))
+        print("Smart Turn:  " + (str(got["smart_turn"]) if "smart_turn" in got else "not downloaded (see the message above)"))
+        sys.exit(0 if len(got) == 2 else 1)
     if a.command == "wake-test":
         from .voice.wake_test import run as wake_test
         sys.exit(wake_test())
@@ -234,9 +253,10 @@ def main(argv: list[str] | None = None) -> None:
 
 # ---------- the `vyasa` command ----------
 SHORT = {"": ["tui"], "tui": ["tui"], "terminal": ["tui"], "text": ["tui", "--text"], "app": ["desktop"],
-         "desktop": ["desktop"], "island": ["island"], "bar": ["island"], "web": ["run"], "wake-test": ["wake-test"], "voice": ["run"], "check": ["check"], "bench": ["bench"],
+         "desktop": ["desktop"], "island": ["island"], "bar": ["island"], "web": ["run"], "wake-test": ["wake-test"],
+         "setup-listening": ["setup-listening"], "voice": ["run"], "check": ["check"], "bench": ["bench"],
          "latency": ["latency"]}
-USAGE = "vyasa [text | app | island | web | check | wake-test | bench | latency | help] [--text] [-v]"
+USAGE = "vyasa [text | app | island | web | check | wake-test | setup-listening | bench | latency | help] [--text] [-v]"
 
 
 def translate(args: list[str]) -> list[str] | None:

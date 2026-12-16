@@ -45,7 +45,11 @@ def run_spoken(cfg, seconds: float | None = None) -> int:
     stt = STT(v("stt.model", "base.en"), v("stt.threads", 4))
     print("Loading whisper...")
     stt.load()
-    spoken = SpokenWake(EndOfSpeech(v("vad.aggressiveness", 2), int(v("wake_word.spoken_pause_ms", 450))),
+    from .listening import Listening, boost
+    listening = Listening(cfg)
+    print(f"Listening with {listening.summary()}.")
+    aggr = v("vad.aggressiveness", 2)
+    spoken = SpokenWake(EndOfSpeech(aggr, int(v("wake_word.spoken_pause_ms", 450)), vad=listening.make_vad(aggr)),
                         max_s=float(v("wake_word.spoken_max_s", 6)))
     prompt = str(v("wake_word.spoken_prompt", "Hey Vyasa."))
     frames: queue.Queue = queue.Queue()
@@ -59,7 +63,7 @@ def run_spoken(cfg, seconds: float | None = None) -> int:
                 burst = spoken.feed(frames.get())
                 if burst is None:
                     continue
-                text = stt.transcribe(burst, prompt=prompt)
+                text = stt.transcribe(boost(burst) if listening.boost_on else burst, prompt=prompt)
                 hit, rest = heard_wake(text)
                 print(f"  heard: {text!r:50}" + ("  WAKE!" + (f"  command: {rest!r}" if rest else "") if hit else ""))
                 if hit:

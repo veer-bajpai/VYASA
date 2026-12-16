@@ -104,6 +104,7 @@ def voice(heard="Hey Vyasa"):
     io.mode, io.q, io.preroll = "off", asyncio.Queue(), collections.deque(maxlen=10)
     io.eos, io.ducker, io._record_done, io._rec = eos(700), None, None, []
     io._level_tick, io.max_utt_s, io.default_timeout = 0, 15, 5
+    io.turn, io.listening, io._turn_next_ms = None, None, 0
     io.speaker, io.wake_sound, io.wake_sound_on = Speaker(), None, True
     return io
 

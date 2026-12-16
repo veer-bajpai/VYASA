@@ -26,7 +26,19 @@ meter), `vyasa/core/orchestrator.py` ("One moment."). The MIT licence text:
 the top of the screen, Home / History / Library / Autopilot, approval cards, Old / New file sheets). No urPal code
 or assets are included.
 
+**Silero VAD** v5 (MIT, Copyright (c) 2020-present Silero Team), https://github.com/snakers4/silero-vad: the
+speech detector in `vyasa/voice/listening.py`; `vyasa setup-listening` takes `silero_vad.onnx` from its PyPI package.
+
+**Smart Turn v3** by Daily / Pipecat (BSD 2-Clause, Copyright (c) 2024-2026 Daily),
+https://github.com/pipecat-ai/smart-turn: the end-of-turn model, downloaded from Hugging Face
+(pipecat-ai/smart-turn-v3). Its Whisper-style log-mel features in `vyasa/voice/listening.py` are adapted from
+Pipecat's `_whisper_features.py` (BSD 2-Clause), itself derived from Hugging Face Transformers (Apache 2.0).
+Redistribution of that code keeps this notice: "Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met: 1. Redistributions of source code must
+retain the above copyright notice, this list of conditions and the following disclaimer. 2. Redistributions in
+binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution." Provided "as is", without warranty.
+
 **openWakeWord** (Apache 2.0) runs the "Hey Vyasa" wake word; its training notebook builds the model.
 **Piper voices** (rhasspy/piper-voices) are downloaded when first used; each voice carries its own licence in its
 model card.
-

@@ -141,9 +141,15 @@ class VoiceIO:
         from .wakeword import SpokenWake, WakeWord
 
         self.cfg, self.bus, self.latency = cfg, bus, latency
+        presets.register(cfg.get("voice.voices") or {}, cfg.get("voice.fish.api_key_env"))                   # your voices, from settings.yaml
         v = lambda k, d=None: cfg.get(f"voice.{k}", d)  # noqa: E731
         self.stt = STT(v("stt.model", "base.en"), v("stt.threads", 4), v("stt.initial_prompt", ""))
-        self.preset = presets.load_choice(cfg.data_dir, str(v("preset", "vyasa")))
+        from .listening import Listening, name_hints
+        self.listening = Listening(cfg)                   # Silero VAD, Smart Turn, volume boost (voice.listening)
+        if self.listening.hints_on:                       # your voices, apps and folders, so names come out right
+            self.stt.initial_prompt = name_hints(cfg, self.stt.initial_prompt)
+        aggr = v("vad.aggressiveness", 2)
+        self.preset = presets.load_choice(cfg.data_dir, str(v("preset", "") or ""))
         self.length_scale = float(v("tts.length_scale", 1.0))
         self.tts = None                                   # built in start(): may download a voice once
         self.speaker = Speaker(v("output_device"),
@@ -154,7 +160,8 @@ class VoiceIO:
         spoken = str(v("wake_word.spoken", "auto")).lower()
         use_spoken = v("wake_word.enabled", True) and (
             spoken in ("on", "true", "always") or (spoken == "auto" and not (self.wake and self.wake.available)))
-        self.spoken = SpokenWake(EndOfSpeech(v("vad.aggressiveness", 2), int(v("wake_word.spoken_pause_ms", 450))),
+        self.spoken = SpokenWake(EndOfSpeech(aggr, int(v("wake_word.spoken_pause_ms", 450)),
+                                             vad=self.listening.make_vad(aggr)),
                                  max_s=float(v("wake_word.spoken_max_s", 6))) if use_spoken else None
         self.spoken_prompt = str(v("wake_word.spoken_prompt", "Hey Vyasa."))
         self.spoken_while_media = bool(v("wake_word.spoken_while_media", True))
@@ -169,7 +176,11 @@ class VoiceIO:
         self.media_threshold = float(v("wake_word.threshold_while_media", 0.7))
         self.media = MediaWatch()
         self.ducker = Ducker(float(v("ducking.level", 0.3))) if v("ducking.enabled", True) else None
-        self.eos = EndOfSpeech(v("vad.aggressiveness", 2), v("vad.end_silence_ms", 700))
+        # With Smart Turn a short pause asks "finished?"; without it, a fixed silence ends your sentence.
+        self.turn = self.listening.turn
+        self.eos = EndOfSpeech(aggr, self.listening.pause_ms if self.turn else v("vad.end_silence_ms", 700),
+                               vad=self.listening.make_vad(aggr))
+        self._turn_next_ms = 0
         self.barge = BargeIn(EndOfSpeech(3), v("barge_in.grace_ms", 300), v("barge_in.min_speech_ms", 350))
         self.barge_enabled = bool(v("barge_in.enabled", True))
         # "wake": say the wake word to interrupt (works on speakers; Vyasa's own voice can't trigger it).
@@ -204,7 +215,8 @@ class VoiceIO:
         w = self.wake if (self.wake and self.wake.available) else None
         sp = getattr(self, "spoken", None)
         phrase = w.phrase if w else (sp.phrase if sp else (self.wake.phrase if self.wake else ""))
-        return {"mode": "voice", "preset": self.preset, "voice": presets.PRESETS[self.preset]["desc"],
+        return {"mode": "voice", "preset": self.preset,
+                "voice": presets.PRESETS.get(self.preset, {}).get("desc", "built-in local voice"),
                 "wake": {"phrase": phrase, "available": bool(w or sp), "kind": "model" if w else "spoken" if sp else "",
                          "threshold": w.threshold if w else None, "threshold_while_media": self.media_threshold},
                 "media_playing": self.media.playing, "ptt": self.cfg.get("voice.push_to_talk_hotkey", "ctrl+space")}
@@ -232,10 +244,15 @@ class VoiceIO:
             log.warning("Couldn't switch voice: %s", e)
             await self.bus.emit("voice", preset=self.preset, ok=False, error=str(e))
             return
+        if used != want:                       # e.g. that voice's key isn't set: keep the voice you have
+            await self.bus.emit("voice", preset=self.preset, ok=False, want=want,
+                                error=f"set {presets.key_env(want)} to use {want}")
+            return
         with self._tts_lock:
             self.tts, self.preset = tts, used
         presets.save_choice(self.cfg.data_dir, used)
-        await self.bus.emit("voice", preset=used, ok=used == want, desc=presets.PRESETS[used]["desc"])
+        await self.bus.emit("voice", preset=used, ok=used == want,
+                            desc=presets.PRESETS.get(used, {}).get("desc", "built-in local voice"))
 
     async def _on_wake_meter(self, event: dict) -> None:
         self._meter_until = time.monotonic() + max(0.0, min(120.0, float(event.get("seconds", 30))))
@@ -268,6 +285,7 @@ class VoiceIO:
         else:
             how = "use "
         log.info("Listening: %sthe push-to-talk hotkey (%s).", how, self.cfg.get("voice.push_to_talk_hotkey"))
+        log.info("Listening with %s.", self.listening.summary())
 
     async def stop(self) -> None:
         self.media.stop()
@@ -326,12 +344,18 @@ class VoiceIO:
                 elif self.barge.update(frame):
                     self._cancel.set()
 
+    def _boosted(self, audio: np.ndarray) -> np.ndarray:
+        if getattr(self, "listening", None) is not None and self.listening.boost_on:
+            from .listening import boost
+            return boost(audio)
+        return audio
+
     async def _check_spoken(self, burst: np.ndarray) -> None:
         """Was that burst "Hey Vyasa"? Runs whisper on a worker thread; wakes Vyasa if so."""
         from .wakeword import heard_wake
         try:
             text = await asyncio.get_running_loop().run_in_executor(
-                None, lambda: self.stt.transcribe(burst, prompt=self.spoken_prompt))
+                None, lambda: self.stt.transcribe(self._boosted(burst), prompt=self.spoken_prompt))
         except Exception as e:
             log.debug("Wake check failed: %s", e)
             text = ""
@@ -364,14 +388,37 @@ class VoiceIO:
         if self._level_tick % 2 == 0:
             asyncio.create_task(self.bus.emit("level", level=rms_level(frame), source="mic"))
         ev = self.eos.update(frame)
+        if self.eos.silence_ms == 0:
+            self._turn_next_ms = 0                # you're talking again: the next pause gets its own question
         elapsed = time.monotonic() - self._rec_started_at
         done = self._record_done
         if done is None or done.done():
             return
+        if ev == "end" and getattr(self, "turn", None) is not None and not self._turn_finished():
+            return                                # a pause, not the end: keep listening
         if ev == "end" or elapsed > self.max_utt_s:
             done.set_result(True)
         elif not self.eos.started and elapsed > self._no_speech_timeout:
             done.set_result(False)
+
+    def _turn_finished(self) -> bool:
+        """Smart Turn: at a short pause (pause_ms), have you finished? Asked once per pause, as Pipecat does: the
+        model reads your tone right after you stop, and more silence would push it towards "finished". If it says
+        you haven't, Vyasa keeps listening; a pause of max_pause_ms ends it anyway."""
+        L = self.listening
+        silence = self.eos.silence_ms
+        if silence >= L.max_pause_ms:
+            return True
+        if self._turn_next_ms:                    # already asked during this pause: "not finished yet"
+            return False
+        self._turn_next_ms = 1
+        try:
+            from .listening import turn_audio
+            p = self.turn.probability(turn_audio(self._rec))
+        except Exception as e:                    # never let the model stop you being heard
+            log.debug("Smart Turn failed: %s", e)
+            return True
+        return p >= L.turn_threshold
 
     # ---------- IO interface ----------
     async def wait_for_trigger(self) -> str:
@@ -399,6 +446,7 @@ class VoiceIO:
             await self.bus.emit("level", level=0.0, source="mic")
             return pending
         self.eos.reset()
+        self._turn_next_ms = 0
         self._rec = []
         self._rec_started_at = time.monotonic()
         self._record_done = asyncio.get_running_loop().create_future()
@@ -417,6 +465,7 @@ class VoiceIO:
             return None
         self.latency.mark("speech_end")
         audio = np.concatenate(self._rec) if self._rec else np.zeros(0, dtype=np.int16)
+        audio = self._boosted(audio)                      # a quiet or distant mic, raised before whisper hears it
         text = await asyncio.get_running_loop().run_in_executor(None, self.stt.transcribe, audio)
         self.latency.mark("transcript")
         text = strip_wake(text)

@@ -34,9 +34,18 @@ voice:
   input_device: null          # null = system default; run `python -m vyasa check` to list devices
   output_device: null
   sample_rate: 16000
-  preset: vyasa               # vyasa (male, British) | friday (female, British) | amy (female, American) | windows
-                              # | fish (Fish Audio, online: needs FISH_API_KEY; what Vyasa says goes to fish.audio)
-                              # change any time: "switch to the female voice", or the island's Library
+  preset: jordan              # the voice to start with; change any time by saying "switch to <name>"
+  voices:                     # YOUR voices, all Fish Audio (online: what Vyasa says is sent to fish.audio).
+                              # The name is what you say ("switch to selene"); reference_id is the voice's ID on
+                              # fish.audio (the <id> in fish.audio/m/<id>). They all use the one key in
+                              # voice.fish.api_key_env; a voice can have its own with  api_key_env: SOME_VARIABLE
+    selene: { reference_id: "b347db033a6549378b48d00acb0d06cd" }
+    hannah: { reference_id: "9a9cf47702da476aa4629e2506d4a857" }
+    adrian: { reference_id: "bf322df2096a46f18c579d0baa36f41d" }
+    sarah:  { reference_id: "933563129e564b19a115bedd57b7406a" }
+    ethan:  { reference_id: "536d3a5e000945adb7038665781a4aca" }
+    laura:  { reference_id: "e3cd384158934cc9a01029cd7d278634" }
+    jordan: { reference_id: "79d0bd3e4e5444b18f7b6d89b5927bf1" }
   wake_word:                  # "Hey Vyasa" wakes every voice command: vyasa, vyasa island, vyasa app, vyasa web
     enabled: true
     model_path: "models/hey_vyasa.onnx"   # a trained "Hey Vyasa" model (see README): the lightest, always-on check
@@ -54,21 +63,32 @@ voice:
   kill_switch_hotkey: "ctrl+alt+v"
   vad:
     aggressiveness: 2         # 0-3, higher = stricter about what counts as speech
-    end_silence_ms: 700       # silence that ends your sentence
+    end_silence_ms: 700       # silence that ends your sentence (only when Smart Turn is off or not downloaded)
     max_utterance_s: 15
     no_speech_timeout_s: 5    # give up if you say nothing after waking it
+  listening:                  # how Vyasa hears you (vyasa setup-listening downloads the two small models once)
+    vad: silero               # silero = neural speech detector (ignores fans, typing, music); webrtc = the old one
+    vad_threshold: 0.5        # lower if it misses soft speech, higher if noise counts as speech
+    smart_turn: true          # Smart Turn v3: waits while you pause mid-sentence, answers as soon as you finish
+    smart_turn_threshold: 0.5 # higher = waits longer before deciding you've finished
+    pause_ms: 200             # a pause this long asks Smart Turn "finished?" (once per pause)
+    max_pause_ms: 1500        # a pause this long ends your sentence anyway
+    volume_boost: true        # raise a quiet or distant microphone before whisper hears it
+    name_hints: true          # add your voices, apps and folders to whisper's word list
+    extra_hints: []           # more names whisper should know, e.g. ["Kanpur", "BisViews"]
+    auto_download: true       # fetch the models when Vyasa starts if they're missing
   stt:
     model: "base.en"          # whisper.cpp model name; try "small.en" if your CPU is fast enough
     threads: 4
     initial_prompt: "Vyasa, Hey Vyasa, VS Code, Chrome, Resolva, RepoPilot, EventForge, GitHub, PowerShell."
-  fish:                       # the "fish" preset: Fish Audio's online voice ("switch to the Fish voice")
-    api_key_env: FISH_API_KEY # the key is read from this environment variable (Fish Audio's own name), never a file
-    reference_id: ""          # a voice ID from fish.audio (the id in fish.audio/m/<id>); "" = their default voice
+  fish:                       # settings every voice above shares (a voice can override any of them)
+    api_key_env: FISH_API_KEY # your one Fish Audio key is read from this environment variable, never a file
     model: "s2.1-pro-free"    # the free developer tier; "" = Fish Audio's default (paid) model, e.g. s2.1-pro
     latency: balanced         # low | balanced | normal (normal = best quality, slowest)
-    timeout_s: 15             # after this, that sentence is spoken by the local voice instead
+    timeout_s: 15             # after this, that sentence is spoken by the local fallback voice instead
   tts:
-    voice_path: "models/piper/en_GB-alan-medium.onnx"   # used if the preset's voice can't load
+    voice_path: "models/piper/en_GB-alan-medium.onnx"   # the hidden local fallback: speaks only when a voice's key
+                              # is missing or Fish Audio can't be reached (not one of your voices, can't be picked)
     length_scale: 1.0         # >1 slower, <1 faster
   barge_in:
     enabled: true

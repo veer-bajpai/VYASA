@@ -175,16 +175,31 @@ class FishTTS:
                 yield from self.fallback.synth(text)
 
 
-def build_fish(length_scale: float, configured_path, fish: dict | None, ensure, sapi_factory):
-    """The Fish Audio voice with a local voice behind it, or None if FISH_API_KEY isn't set."""
+def build_local(length_scale: float = 1.0, configured_path: str | Path | None = None, sapi_factory=SapiTTS):
+    """The hidden fallback voice: the Piper file in voice.tts.voice_path, else the built-in Windows voice."""
+    if configured_path:
+        try:
+            tts = TTS(configured_path, length_scale)
+            tts.load()
+            return tts
+        except Exception as e:                       # missing or bad file
+            log.warning("Local voice %s unavailable: %s", configured_path, e)
+    sapi = sapi_factory()
+    sapi.load()
+    return sapi
+
+
+def build_fish(length_scale: float, configured_path, fish: dict | None, sapi_factory=SapiTTS, fallback=None):
+    """One of your Fish Audio voices, with the local voice behind it; None if its key variable isn't set."""
     from . import presets as P
     fish = fish or {}
-    key = P.fish_key(str(fish.get("api_key_env") or P.FISH_KEY_ENV))
+    env = str(fish.get("api_key_env") or P.FISH_KEY_ENV)
+    key = P.fish_key(env)
     if key is None:
-        log.warning("Voice fish: set the %s environment variable to your Fish Audio key; using the local voice.",
-                    fish.get("api_key_env") or P.FISH_KEY_ENV)
+        log.warning("Voice: set the %s environment variable to this voice's Fish Audio key; using the local voice.",
+                    env)
         return None
-    local, _ = build_tts("vyasa", length_scale, configured_path, ensure=ensure, sapi_factory=sapi_factory)
+    local = fallback if fallback is not None else build_local(length_scale, configured_path, sapi_factory)
     return FishTTS(key, str(fish.get("reference_id") or ""), str(fish.get("model") or ""),
                    str(fish.get("latency") or "balanced"), 1.0 / max(0.5, float(length_scale or 1.0)),
                    int(fish.get("sample_rate") or 24000), float(fish.get("timeout_s") or 15), fallback=local)
@@ -192,37 +207,16 @@ def build_fish(length_scale: float, configured_path, fish: dict | None, ensure, 
 
 def build_tts(preset: str, length_scale: float = 1.0, configured_path: str | Path | None = None,
               ensure=None, sapi_factory=SapiTTS, fish: dict | None = None):
-    """The voice for a preset, falling back preset -> the voice in settings.yaml -> the Windows voice, so
-    Vyasa always talks and the log says why. Returns (tts, preset actually used)."""
+    """The voice for a preset (one of yours from voice.voices), falling back to the local voice so Vyasa
+    always talks and the log says why. Returns (tts, preset actually used); "local" means the fallback."""
     from . import presets as P
-    ensure = ensure or P.ensure
-    if preset == "fish":
-        tts = build_fish(length_scale, configured_path, fish, ensure, sapi_factory)
+    if preset in P.PRESETS:
+        tts = build_fish(length_scale, configured_path, P.fish_options(preset, fish), sapi_factory)
         if tts is not None:
-            return tts, "fish"
-        preset = "vyasa"
-    attempts: list[tuple[str, Path | None]] = []
-    if preset in P.PRESETS and P.PRESETS[preset]["piper"]:
-        attempts.append((preset, None))
-    if configured_path:
-        attempts.append(("configured", Path(configured_path)))
-    for label, path in attempts:
-        try:
-            path = path or ensure(label)
-            tts = TTS(path, length_scale)
-            tts.load()
-            used = label if label != "configured" else next(
-                (k for k in P.ORDER if P.voice_file(k) and P.voice_file(k).resolve() == Path(path).resolve()), "vyasa")
-            if used != preset:
-                log.warning("Voice: using %s instead of %s", used, preset)
-            return tts, used
-        except Exception as e:                       # missing file, no internet for the first download, bad file
-            log.warning("Voice %s unavailable: %s", label, e)
-    sapi = sapi_factory()
-    sapi.load()
-    if preset != "windows":
-        log.warning("Voice: using the built-in Windows voice instead of %s", preset)
-    return sapi, "windows"
+            return tts, preset
+    elif preset != P.LOCAL:
+        log.warning("Voice: there is no voice called %r; using the local voice.", preset)
+    return build_local(length_scale, configured_path, sapi_factory), P.LOCAL
 
 
 def tone(freqs: list[float], ms: int = 90, rate: int = 22050, volume: float = 0.18) -> np.ndarray:

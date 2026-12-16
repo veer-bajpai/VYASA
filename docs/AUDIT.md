@@ -587,3 +587,54 @@ Your request: add your Fish Audio API key to the voice, under the name Fish Audi
 - `check` says whether `FISH_API_KEY` is set (never its value).
 - Live check with your key on the free model: works; 0.5 to 1.2 s before a typical sentence starts.
 - Tests: tests/test_fish_voice.py (5).
+
+## v0.15.1 update 4: only your own named voices (2026-12-16)
+
+Your request: replace all the current voices with your own seven, switched by saying just the name
+("switch to sarah").
+
+- Removed: the Vyasa, Friday, Amy and Windows presets and the single `fish` preset, with their aliases ("female",
+  "male" ...) and the Piper voice downloads (`presets.ensure`).
+- New: `voice.voices` in settings.yaml is the whole voice list. Each entry is a name, a Fish Audio
+  `reference_id`, an optional `desc`, and its own key variable, `FISH_API_KEY_<NAME>` by default (or
+  `api_key_env`). An `api_key` written into the file is ignored and logged without its value. Shared defaults
+  (model, latency, timeout) are in `voice.fish`. `voice.preset` picks the starting voice ("" = the first).
+- "switch to <name>", "change to <name>", "use <name>" switch voices; only an exact voice name counts, so
+  "switch to chrome" still switches windows. "switch to the <name> voice" also works.
+- Switching to a voice whose key isn't set says which variable to set and keeps the current voice.
+- Kept on purpose: one hidden local fallback (Piper `voice.tts.voice_path`, then the Windows voice). It is not a
+  choosable voice; it speaks only when a voice's key is missing or Fish Audio is unreachable, so Vyasa never
+  goes silent.
+- `check` lists each voice and whether its key is set.
+- Tests: tests/test_fish_voice.py (10), tests/test_island.py voice tests updated.
+
+## v0.15.1 update 5: your seven voices (2026-12-16)
+
+- `voice.voices`: Selene, Hannah, Adrian, Sarah, Ethan, Laura, Jordan, each with its Fish Audio reference ID;
+  Vyasa starts with Jordan (`voice.preset`).
+- One key for all: `voice.fish.api_key_env: FISH_API_KEY` is now the default key variable for every voice
+  (`presets.register(voices, default_env)`); a voice can still name its own.
+- Live check with your key on the free model: all seven voices answered, 0.6 to 1.0 s before speech starts.
+
+## v0.15.1 update 6: listening like a person (2026-12-16)
+
+Your request: make Vyasa listen more carefully; it was missing your words.
+
+- Compared first, on the same 14 spoken commands (Piper voices, noise): whisper base.en with Vyasa's name hints got
+  all of them right (only "25" for "twenty five"); Moonshine small/medium streaming misheard names and added a
+  stray "Yeah." So the recogniser stays whisper; the changes are in how Vyasa listens.
+- `vyasa/voice/listening.py` (new): Silero VAD v5 as a drop-in for the WebRTC VAD (shared ONNX session,
+  hysteresis); Smart Turn v3.2 end-of-turn (features vendored from Pipecat, identical output, checked); volume
+  boost (up to 8x for quiet input); name hints (voices, apps, folders, `extra_hints`) for whisper's prompt; and
+  `fetch()`, which downloads silero_vad.onnx from the silero-vad PyPI wheel (no PyTorch) and Smart Turn from
+  Hugging Face into models/listening/. Anything missing falls back to the old behaviour.
+- End of speech: with Smart Turn, a 200 ms pause asks once "finished?"; the clip is trimmed to your last sound +
+  200 ms first (more silence pushes the model to "finished"); if not finished, Vyasa listens on, up to 1.5 s of
+  pause. Without it, the old 700 ms pause.
+- Tested old vs new on 28 cases (two voices; quiet room, fan, typing, far mic; 0.9 s mid-sentence pauses): old
+  19-20/28 right and about 4 s before answering in fan or typing noise (WebRTC hears the noise as speech); new
+  23/28 right and answering as soon as you stop in every condition. "Hey Vyasa" with Silero: 8/8 woke it, 0/10 other
+  sentences did, at two noise levels.
+- `vyasa setup-listening`, `check` lines for both models and onnxruntime, settings `voice.listening`, NOTICE
+  entries (Silero MIT, Smart Turn and Pipecat BSD 2-Clause).
+- Tests: tests/test_listening.py (7).
