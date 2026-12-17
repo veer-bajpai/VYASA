@@ -1,6 +1,7 @@
 """Tier 1 of the brain: instant pattern rules for the most common commands. No LLM at all."""
 from __future__ import annotations
 
+import math
 import re
 from typing import Callable
 
@@ -24,18 +25,39 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", t)
 
 
-def num(s: str) -> int:
+def num_f(s: str) -> float:
+    """'25' -> 25, 'twenty five' -> 25, 'one hundred' -> 100, 'half an' -> 0.5, 'one and a half' -> 1.5."""
     s = s.strip()
-    if s.isdigit():
-        return int(s)
-    total = 0
-    for w in s.replace("-", " ").split():
-        total += WORDS.get(w, 0)
-    return total
+    try:
+        return float(s)
+    except ValueError:
+        pass
+    words = s.replace("-", " ").split()
+    frac = 0.0
+    if "half" in words:                       # "half an (hour)", "one and a half", "two and a half"
+        i = words.index("half")
+        frac = 0.5
+        before, after = words[:i], words[i + 1:]
+        while before and before[-1] in ("a", "an", "and"):
+            before.pop()
+        while after and after[0] in ("a", "an"):
+            after.pop(0)
+        words = before + after
+    total = 0.0
+    for w in words:
+        if w == "hundred":
+            total = max(total, 1) * 100
+        else:
+            total += WORDS.get(w, 0)
+    return total + frac
+
+
+def num(s: str) -> int:
+    return int(round(num_f(s)))
 
 
 Rule = tuple[re.Pattern, str, Callable[[re.Match], dict]]
-NUM = r"(\d+|[a-z]+(?:[ -][a-z]+)*?)"
+NUM = r"(\d+(?:\.\d+)?|[a-z]+(?:[ -][a-z]+)*?)"
 
 RULES: list[Rule] = [
     # voices (before "switch to <window>")
@@ -73,7 +95,7 @@ RULES: list[Rule] = [
      "system_status", lambda m: {}),
     (re.compile(r"^lock(?: the)? (?:pc|computer|screen|laptop)$|^lock it$"), "lock_pc", lambda m: {}),
     (re.compile(rf"^(?:shut ?down|turn off)(?: the)?(?: pc| computer| laptop)?(?: in {NUM} minutes?)?$"),
-     "shutdown", lambda m: {"minutes": num(m.group(1)) if m.group(1) else 0}),
+     "shutdown", lambda m: {"minutes": math.ceil(num_f(m.group(1))) if m.group(1) else 0}),
     (re.compile(r"^restart(?: the)?(?: pc| computer| laptop)?$|^reboot$"), "restart", lambda m: {}),
     (re.compile(r"^(?:cancel|abort|stop) (?:the )?(?:shutdown|restart)$"), "cancel_shutdown", lambda m: {}),
     (re.compile(r"^(?:go to sleep|sleep mode|put (?:the )?(?:pc|computer) to sleep)$"), "sleep_pc", lambda m: {}),
@@ -196,14 +218,9 @@ def _is_keys(s: str) -> bool:
 
 
 def _timer(m: re.Match) -> dict:
-    n, unit = num(m.group(1)), m.group(2)
-    args = {"minutes": 0, "seconds": 0}
-    if unit.startswith("hour"):
-        args["minutes"] = n * 60
-    elif unit.startswith("minute"):
-        args["minutes"] = n
-    else:
-        args["seconds"] = n
+    n, unit = num_f(m.group(1)), m.group(2)
+    secs = round(n * (3600 if unit.startswith("hour") else 60 if unit.startswith("minute") else 1))
+    args = {"minutes": secs // 60, "seconds": secs % 60}
     if m.lastindex and m.lastindex >= 3 and m.group(3):
         args["label"] = m.group(3)
     return args

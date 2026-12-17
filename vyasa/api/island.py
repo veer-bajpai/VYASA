@@ -98,7 +98,8 @@ def mount(app, vyasa, origin_ok, run_text) -> None:
         local = (health or {}).get("local") or {}
         mem_pending = 0
         try:
-            mem_pending = int((vyasa.memory.store.count() or {}).get("pending", 0))
+            counts = vyasa.memory.store.count() or {}           # {kind: {status: n}}
+            mem_pending = sum(int((v or {}).get("pending", 0)) for v in counts.values() if isinstance(v, dict))
         except Exception:
             pass
         return {"state": vyasa.state.state.value, "paused": vyasa.safety.paused,

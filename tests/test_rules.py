@@ -70,3 +70,18 @@ def test_creative_asks_are_chat_not_tools(text):
 
 def test_writing_into_notepad_is_still_a_tool():
     assert rules.match("Write a poem in notepad")[0] == "write_file"
+
+
+@pytest.mark.parametrize("text, args", [
+    ("set a timer for half an hour", {"minutes": 30, "seconds": 0}),
+    ("set a timer for one and a half minutes", {"minutes": 1, "seconds": 30}),
+    ("set a timer for two and a half hours", {"minutes": 150, "seconds": 0}),
+    ("Set a timer for 1.5 minutes.", {"minutes": 1, "seconds": 30}),
+    ("set a timer for an hour", {"minutes": 60, "seconds": 0}),
+])
+def test_timer_fractions(text, args):
+    assert rules.match(text) == ("set_timer", args)
+
+
+def test_one_hundred_is_a_hundred():
+    assert rules.match("volume to one hundred") == ("set_volume", {"level": 100})
