@@ -43,6 +43,9 @@ RULES: list[Rule] = [
      lambda m: {"voice": next(g for g in m.groups() if g)}),
     (re.compile(r"^(?:what|which) voices? (?:do you have|can you (?:do|use)|are there)$|^list (?:your |the )?voices$"),
      "list_voices", lambda m: {}),
+    # "switch to sarah", "use harry", "change to maya": a bare voice name (an app or window name still goes on below)
+    (re.compile(r"^(?:switch|change|go)(?: back)? to (.+)$|^use (.+)$"), "switch_voice",
+     lambda m: (lambda k: {"voice": k} if k else None)(_voice_name(next(g for g in m.groups() if g)))),
     # "write a packing list for goa in notepad", "make a note called ideas: buy milk"
     (re.compile(r"^(?:write|make|create|jot down) (?:me )?(?:a |an )?(.+?) (?:in|into|on|as) (?:a )?(?:notepad|new note|"
                 r"text file|new file|file|note)(?: called (.+))?$"), "write_file",
@@ -223,6 +226,11 @@ def _restore_case(original: str, value: str) -> str:
     return original[i:i + len(value)] if i >= 0 else value
 
 
+def _voice_name(text: str) -> str | None:
+    from ..voice.presets import is_voice_name
+    return is_voice_name(text)
+
+
 def match(text: str) -> tuple[str, dict] | None:
     t = normalize(text)
     for pattern, tool, build in RULES:
@@ -237,4 +245,3 @@ def match(text: str) -> tuple[str, dict] | None:
                     args[k] = _restore_case(text, args[k])
             return tool, args
     return None
-

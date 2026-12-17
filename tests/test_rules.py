@@ -52,3 +52,21 @@ def test_stop_words(text):
 def test_word_numbers():
     assert rules.num("forty two") == 42
     assert rules.num("a hundred") == 101 or rules.num("hundred") == 100
+
+
+def test_hey_vyasa_with_commas_is_stripped():
+    from vyasa.brain.rules import normalize
+    assert normalize("Hey, Vyasa, open Chrome.") == "open chrome"
+    assert normalize("Hello Vyasa, what time is it?") == "what time is it"
+
+
+@pytest.mark.parametrize("text", ["Write a poem for me.", "Write me a short poem about the rain.", "Give me a shayari",
+                                  "Can you compose a song for my mom?", "Make up a story about a dragon", "Tell me a joke"])
+def test_creative_asks_are_chat_not_tools(text):
+    from vyasa.brain import is_chat, router_pick_allowed
+    assert rules.match(text) is None and is_chat(text)
+    assert not router_pick_allowed(text, "type_text")       # a poem is never typed into some app
+
+
+def test_writing_into_notepad_is_still_a_tool():
+    assert rules.match("Write a poem in notepad")[0] == "write_file"

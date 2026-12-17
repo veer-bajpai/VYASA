@@ -118,16 +118,20 @@ class WakeWord:
 # starts with "Hey Vyasa" wakes it. Whatever followed in the same breath ("Hey Vyasa, open Chrome") is kept as
 # the command, so nothing has to be said twice.
 SPOKEN_PHRASE = "Hey Vyasa"
-_GREETING = r"(?:hey|hay|hi|hey there|ok|okay|a|hate|he)"
-_NAME = (r"(?:vyasa|vyaasa|vyas|viasa|vias|via\s?sa|vya\s?sa|vy\s?asa|biasa|byasa|bhyasa|wyasa|pyasa|vasa|"
-         r"vyassa|viassa|veasa|vyasah)")
+_GREETING = r"(?:hey|hay|hi|hello|hallo|hey there|ok|okay|a|hate|he|yo)"
+# How whisper writes "Vyasa" for different voices and accents. These count even without "hey" in front.
+_NAME = (r"(?:vyasa|vyaasa|vyas|vyaas|viasa|viyasa|vias|via\s?sa|vya\s?sa|vy\s?asa|biasa|biyasa|byasa|bhyasa|wyasa|"
+         r"pyasa|vasa|vyassa|viassa|veasa|vyasah|vayasa|vyasa's|vyasas|vysa|vyasaa)")
+# These are ordinary words too ("visa", "yasa"...), so they only count straight after "hey" / "hi" / "ok".
+_WEAK = r"(?:visa|vesa|veesa|wasa|yasa|asa|vaasa|bhasa|basa|vaisa|vasa\s?a|why\s?a\s?sa|vyaz)"
 _SPOKEN = re.compile(rf"^\W*(?:{_GREETING}\W+)?{_NAME}\b\W*(?P<rest>.*)$", re.I | re.S)
+_SPOKEN_WEAK = re.compile(rf"^\W*(?:hey|hay|hi|hello|ok|okay)\W+{_WEAK}\b\W*(?P<rest>.*)$", re.I | re.S)
 
 
 def heard_wake(text: str, need_greeting: bool = False) -> tuple[bool, str]:
     """('Hey Vyasa, open notepad') -> (True, 'open notepad'). The name must come first, so talking *about*
     Vyasa in the middle of a sentence doesn't wake it."""
-    m = _SPOKEN.match(text or "")
+    m = _SPOKEN.match(text or "") or _SPOKEN_WEAK.match(text or "")
     if not m:
         return False, ""
     if need_greeting and not re.match(rf"^\W*{_GREETING}\W", text, re.I):

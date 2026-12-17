@@ -141,7 +141,7 @@ async def _check() -> int:
         wake = expand(raw_wake)
         spoken = str(cfg.get("voice.wake_word.spoken", "auto")).lower()
         if wake.exists():
-            line(True, "Wake word “Hey Vyasa”", f"trained model {wake}")
+            line(True, "Wake word “Hey Vyasa”", f"trained model {wake}" + (", plus whisper" if spoken in ("on", "true", "always") else ""))
         elif spoken == "off":
             line(True, "Wake word “Hey Vyasa”", "model not trained and spoken check off: push-to-talk only")
         else:

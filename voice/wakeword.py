@@ -70,7 +70,7 @@ class WakeWord:
             if raw.endswith((".onnx", ".tflite")):
                 p = expand(raw)
                 if not p.exists():
-                    log.warning("Wake word model %s not found; push-to-talk only.", p)
+                    log.info("Wake word model %s not trained yet; “Hey Vyasa” is heard through whisper instead.", p)
                     return
                 self.model = _make_model(Model, str(p), p.suffix[1:])
             else:
@@ -111,3 +111,82 @@ class WakeWord:
             self.model.reset()
         self._buf = np.zeros(0, dtype=np.int16)
 
+
+# ---------- "Hey Vyasa" without a trained model ----------
+# openWakeWord has no ready-made "Hey Vyasa". Until models/hey_vyasa.onnx is trained, Vyasa still wakes on it:
+# short bursts of speech heard while idle are run through the whisper model it already loads, and a burst that
+# starts with "Hey Vyasa" wakes it. Whatever followed in the same breath ("Hey Vyasa, open Chrome") is kept as
+# the command, so nothing has to be said twice.
+SPOKEN_PHRASE = "Hey Vyasa"
+_GREETING = r"(?:hey|hay|hi|hey there|ok|okay|a|hate|he)"
+_NAME = (r"(?:vyasa|vyaasa|vyas|viasa|vias|via\s?sa|vya\s?sa|vy\s?asa|biasa|byasa|bhyasa|wyasa|pyasa|vasa|"
+         r"vyassa|viassa|veasa|vyasah)")
+_SPOKEN = re.compile(rf"^\W*(?:{_GREETING}\W+)?{_NAME}\b\W*(?P<rest>.*)$", re.I | re.S)
+
+
+def heard_wake(text: str, need_greeting: bool = False) -> tuple[bool, str]:
+    """('Hey Vyasa, open notepad') -> (True, 'open notepad'). The name must come first, so talking *about*
+    Vyasa in the middle of a sentence doesn't wake it."""
+    m = _SPOKEN.match(text or "")
+    if not m:
+        return False, ""
+    if need_greeting and not re.match(rf"^\W*{_GREETING}\W", text, re.I):
+        return False, ""
+    return True, m.group("rest").strip()
+
+
+class SpokenWake:
+    """Collects bursts of speech while Vyasa is idle; feed() returns a finished burst (int16 audio) to check,
+    or None. The transcription itself is done by the caller on a worker thread, one burst at a time."""
+
+    available = True
+
+    def __init__(self, vad, min_s: float = 0.35, max_s: float = 6.0, preroll_frames: int = 10,
+                 quiet_ratio: float = 0.08) -> None:
+        self.vad = vad                       # an EndOfSpeech (short end silence: a pause after "Hey Vyasa")
+        self.min_s, self.max_s = min_s, max_s
+        self.pause_ms = int(getattr(vad, "end_silence_ms", 450))
+        self.quiet_ratio = quiet_ratio       # much quieter than your voice counts as a pause, even if the
+                                             # VAD calls a fan's hiss "speech"
+        self.phrase = SPOKEN_PHRASE
+        self.threshold = None
+        self.last_score = 0.0
+        self._pre_n = preroll_frames
+        self.reset()
+
+    def reset(self) -> None:
+        self.vad.reset()
+        self._pre: list[np.ndarray] = []
+        self._burst: list[np.ndarray] = []
+        self._pre, self._burst, self._too_long, self._speech_s = [], [], False, 0.0
+        self._peak, self._quiet_ms = 0.0, 0
+
+    def feed(self, frame: np.ndarray) -> np.ndarray | None:
+        ev = self.vad.update(frame)
+        if not self.vad.started:
+            self._pre = (self._pre + [frame])[-self._pre_n:]
+            return None
+        if not self._burst:
+            self._burst = list(self._pre)
+        self._burst.append(frame)
+        rms = float(np.sqrt(np.mean(frame.astype(np.float32) ** 2))) if frame.size else 0.0
+        self._peak = max(self._peak, rms)
+        quiet = self.vad.silence_ms > 0 or rms < self._peak * self.quiet_ratio
+        if quiet:
+            self._quiet_ms += round(frame.size / 16)
+            if self._quiet_ms >= self.pause_ms:
+                ev = "end"
+        else:
+            self._quiet_ms = 0
+            self._speech_s += frame.size / 16000
+        seconds = sum(f.size for f in self._burst) / 16000
+        if seconds > self.max_s:             # a long stretch of talk (or a video): not a wake word, skip it
+            self._too_long = True
+            self._burst = self._burst[-1:]
+        if ev != "end":
+            return None
+        burst, too_long, speech_s = self._burst, self._too_long, self._speech_s
+        self.reset()
+        if too_long or speech_s < self.min_s:              # a long stretch of talk, or a click or a cough
+            return None
+        return np.concatenate(burst)

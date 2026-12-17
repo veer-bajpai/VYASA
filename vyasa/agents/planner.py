@@ -88,6 +88,9 @@ class Planner:
         hits = [rules.match(c) for c, _ in clauses]
         if not any(hits):                         # nothing here reads as a command: a question or chat
             return None
+        from ..brain import is_chat, router_pick_allowed
+        if any(h is None and is_chat(c) for (c, _), h in zip(clauses, hits)):
+            return None                           # "write a poem and then read it to me": a conversation, not a plan
         resolved, source = [], "rules"
         for (clause, parallel), hit in zip(clauses, hits):
             if hit is None and use_router:
@@ -95,6 +98,8 @@ class Planner:
                     hit = await self.brain.route(clause)
                 except LLMUnavailable:
                     hit = None
+                if hit and not router_pick_allowed(clause, hit[0]):
+                    hit = None                    # same check as a single command: no note/typing from chat
                 if hit:
                     source = "router"
             if hit is None:                       # (a rule that swallowed "then" isn't a command either)

@@ -56,6 +56,19 @@ CHAT_ONLY = re.compile(
     r"|(?:hi|hello|hey|good (?:morning|night|evening|afternoon))(?: there| vyasa)?[.!?,]*$"
     r"|i'm (?:bored|sad|happy|tired)|i feel|motivate me|cheer me up)", re.I)
 
+# Any ask for something creative ("write me a short poem about rain", "compose a song for my mom", "make up a
+# story"): that's for the conversation model, never a tool. Unless it says where to put it ("... in notepad").
+CREATIVE_ASK = re.compile(
+    r"\b(?:write|compose|make|create|give|tell|sing|recite|say|share|come up with|cook up|generate|do|rap|need|want)\b"
+    r".*\b(?:poems?|poetry|songs?|story|stories|haikus?|limericks?|jokes?|riddles?|rhymes?|verses?|shayari|lyrics|"
+    r"raps?|ghazal|sonnet|tale|bedtime story|speech|toast|wish(?:es)?|quotes?)\b", re.I)
+SAVE_WORDS = re.compile(r"\b(?:notepad|note|notes|file|document|doc|word|desktop|folder|save|type|clipboard)\b", re.I)
+
+
+def is_chat(text: str) -> bool:
+    t = text.strip()
+    return bool(CHAT_ONLY.match(t) or (CREATIVE_ASK.search(t) and not SAVE_WORDS.search(t)))
+
 # Tools that store or type your words: the router's pick is only used if you said something that asks for it,
 # so ordinary chat can't end up saved as a note, a to-do, a memory or typed into an app.
 TRIGGERS = {
@@ -64,7 +77,7 @@ TRIGGERS = {
     "remember": r"\b(?:remember|don't forget|keep in mind|note that)\b",
     "forget": r"\b(?:forget|delete|remove)\b",
     "set_timer": r"\b(?:timer|remind|alarm|minutes?|seconds?|hours?|wake me)\b",
-    "type_text": r"\b(?:type|write|enter|fill)\b",
+    "type_text": r"\b(?:type|enter|fill)\b|\bwrite\b.*\b(?:in|into)\b",   # "write a poem" is chat, not typing
     "click": r"\b(?:click|press|tap|select|choose|hit|open)\b",
     "shutdown": r"\b(?:shut ?down|power (?:\w+ ){0,3}?off|turn (?:\w+ ){0,3}?off|switch (?:\w+ ){0,3}?off)\b",
     "restart": r"\b(?:restart|reboot)\b",
@@ -193,7 +206,7 @@ class Brain:
         hit = rules.match(text)
         if hit:
             return Decision("tool", "rules", hit[0], hit[1])
-        if CHAT_ONLY.match(text.strip()):
+        if is_chat(text):
             return Decision("chat", "chat")
         try:
             routed = await self.route(text)

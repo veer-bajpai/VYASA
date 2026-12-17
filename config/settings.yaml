@@ -49,8 +49,8 @@ voice:
   wake_word:                  # "Hey Vyasa" wakes every voice command: vyasa, vyasa island, vyasa app, vyasa web
     enabled: true
     model_path: "models/hey_vyasa.onnx"   # a trained "Hey Vyasa" model (see README): the lightest, always-on check
-    spoken: auto              # auto = until that file exists, hear "Hey Vyasa" through whisper instead;
-                              # on = always use whisper too; off = model only (push-to-talk without it)
+    spoken: on                # on = always also hear "Hey Vyasa" through whisper (most reliable: works with or
+                              # without a trained model); auto = only until models/hey_vyasa.onnx exists; off = model only
     spoken_prompt: "Hey Vyasa."   # helps whisper spell the name when checking for the wake word
     spoken_pause_ms: 450      # the pause after "Hey Vyasa" that ends the check (you can also keep talking)
     spoken_max_s: 6           # longer stretches of talk aren't checked (saves CPU, and stops videos waking it)
@@ -63,19 +63,22 @@ voice:
   kill_switch_hotkey: "ctrl+alt+v"
   vad:
     aggressiveness: 2         # 0-3, higher = stricter about what counts as speech
-    end_silence_ms: 700       # silence that ends your sentence (only when Smart Turn is off or not downloaded)
+    end_silence_ms: 850       # silence that ends your sentence (when Smart Turn is off). Lower = faster replies,
+                              # but a pause to think can cut you off; raise it if that happens
     max_utterance_s: 15
     no_speech_timeout_s: 5    # give up if you say nothing after waking it
   listening:                  # how Vyasa hears you (vyasa setup-listening downloads the two small models once)
     vad: silero               # silero = neural speech detector (ignores fans, typing, music); webrtc = the old one
-    vad_threshold: 0.5        # lower if it misses soft speech, higher if noise counts as speech
-    smart_turn: true          # Smart Turn v3: waits while you pause mid-sentence, answers as soon as you finish
+    vad_threshold: 0.4        # lower if it misses soft speech, higher if noise counts as speech
+    smart_turn: false         # Smart Turn v3 guesses from your tone when you've finished. OFF: in testing it ended
+                              # sentences at natural pauses ("write a poem ... about the rain" became "write a poem").
+                              # Turn it on to try it; if it cuts you off, turn it off again
     smart_turn_threshold: 0.5 # higher = waits longer before deciding you've finished
     pause_ms: 200             # a pause this long asks Smart Turn "finished?" (once per pause)
     max_pause_ms: 1500        # a pause this long ends your sentence anyway
     volume_boost: true        # raise a quiet or distant microphone before whisper hears it
     name_hints: true          # add your voices, apps and folders to whisper's word list
-    extra_hints: []           # more names whisper should know, e.g. ["Kanpur", "BisViews"]
+    extra_hints: ["Kanpur"]   # more names whisper should know, e.g. ["Kanpur", "BisViews"]
     auto_download: true       # fetch the models when Vyasa starts if they're missing
   stt:
     model: "base.en"          # whisper.cpp model name; try "small.en" if your CPU is fast enough

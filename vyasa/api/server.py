@@ -434,35 +434,42 @@ async def serve_term(vyasa, app, socket, host: str) -> None:
     async def control() -> None:
         await socket.send_text("\x00" + json.dumps({"view": face.view, "paused": vyasa.safety.paused}))
 
+    async def handle(raw: str) -> None:
+        msg = json.loads(raw[:MAX_TERM_INPUT])
+        if not isinstance(msg, dict):
+            return
+        kind = msg.get("type")
+        if kind == "resize":
+            size["cols"] = max(40, min(400, int(msg.get("cols", 120))))
+            size["rows"] = max(14, min(200, int(msg.get("rows", 36))))
+        elif kind in ("pause", "resume"):
+            size["paused"] = kind == "pause"
+        elif kind == "view":
+            face.key("view:" + str(msg.get("view", "")))
+            await control()
+        elif kind == "input":
+            for k in parse_keys(str(msg.get("data", ""))[:MAX_TERM_INPUT]):
+                action = face.key(k)
+                if not action or action[0] == "quit":    # the window closes itself; Ctrl+C does nothing here
+                    continue
+                if action[0] == "view":
+                    await control()
+                    continue
+                await perform(client, face, action)
+                face.data = await snapshot(client)
+                await control()
+
     async def receive() -> None:
         nonlocal alive
         try:
             while alive:
-                msg = json.loads((await socket.receive_text())[:MAX_TERM_INPUT])
-                kind = msg.get("type")
-                if kind == "resize":
-                    size["cols"] = max(40, min(400, int(msg.get("cols", 120))))
-                    size["rows"] = max(14, min(200, int(msg.get("rows", 36))))
-                elif kind in ("pause", "resume"):
-                    size["paused"] = kind == "pause"
-                elif kind == "view":
-                    face.key("view:" + str(msg.get("view", "")))
-                    await control()
-                elif kind == "input":
-                    for k in parse_keys(str(msg.get("data", ""))[:MAX_TERM_INPUT]):
-                        action = face.key(k)
-                        if not action or action[0] == "quit":    # the window closes itself; Ctrl+C does nothing here
-                            continue
-                        if action[0] == "view":
-                            await control()
-                            continue
-                        await perform(client, face, action)
-                        face.data = await snapshot(client)
-                        await control()
+                raw = await socket.receive_text()
+                try:
+                    await handle(raw)
+                except (ValueError, TypeError):
+                    pass                                  # a malformed (or over-long, cut) message ends nothing but itself
         except (WebSocketDisconnect, RuntimeError):
             pass
-        except (ValueError, TypeError):
-            pass                                          # a malformed message ends nothing but itself
         finally:
             alive = False
 

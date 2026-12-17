@@ -33,7 +33,14 @@ def test_hey_vyasa_is_heard(heard, rest):
     assert heard_wake(heard) == (True, rest)
 
 
-@pytest.mark.parametrize("heard", ["I told Vyasa about it", "hello there", "open chrome", "", "the visa office"])
+@pytest.mark.parametrize("heard, rest", [("Hello Vyasa, open chrome", "open chrome"), ("Hey Visa.", ""),
+                                         ("Hey Viyasa, play music", "play music"), ("Hey Vyas.", "")])
+def test_accent_spellings_wake_it(heard, rest):
+    assert heard_wake(heard) == (True, rest)
+
+
+@pytest.mark.parametrize("heard", ["I told Vyasa about it", "hello there", "open chrome", "", "the visa office",
+                                   "Visa card expired", "a visa is needed"])
 def test_other_speech_does_not_wake(heard):
     assert heard_wake(heard)[0] is False
 
@@ -101,6 +108,7 @@ def voice(heard="Hey Vyasa"):
     io.wake, io.spoken = None, SpokenWake(eos(), min_s=0.3)
     io.spoken_prompt, io.spoken_while_media, io.media = "Hey Vyasa.", True, Media()
     io._checking, io._carry, io._pending, io._chiming, io._trigger = False, None, None, False, None
+    io._queued, io._after = None, None
     io.mode, io.q, io.preroll = "off", asyncio.Queue(), collections.deque(maxlen=10)
     io.eos, io.ducker, io._record_done, io._rec = eos(700), None, None, []
     io._level_tick, io.max_utt_s, io.default_timeout = 0, 15, 5
@@ -172,3 +180,87 @@ async def test_wake_sound_can_be_turned_off():
     io.wake_sound_on = False
     await io.chime("wake")
     assert io.speaker.played == []
+
+
+# ---------- fixes: Vyasa stopped hearing, and commands came through garbled ----------
+async def test_one_bad_frame_does_not_stop_the_microphone():
+    io = voice("Hey Vyasa.")
+    calls = {"n": 0}
+    real = io.spoken.feed
+
+    def flaky(frame):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("detector hiccup")
+        return real(frame)
+
+    io.spoken.feed = flaky
+    task = asyncio.create_task(io._dispatch())
+    trig = asyncio.create_task(io.wait_for_trigger())
+    await asyncio.sleep(0)
+    await feed(io, [SPEECH] * 20 + [QUIET] * 16)
+    await asyncio.sleep(0.05)
+    assert trig.done() and trig.result() == "wake"            # before the fix the dispatcher died on frame 1
+    task.cancel()
+
+
+async def test_hey_vyasa_said_while_whisper_is_busy_is_not_dropped():
+    io = voice("Hey Vyasa.")
+    io._checking = True                                       # still transcribing some earlier talk
+    task = asyncio.create_task(io._dispatch())
+    trig = asyncio.create_task(io.wait_for_trigger())
+    await asyncio.sleep(0)
+    await feed(io, [SPEECH] * 20 + [QUIET] * 16)
+    assert io._queued is not None and not trig.done()
+    io.stt = FakeSTT("pass the salt")
+    await io._check_spoken(np.concatenate([SPEECH] * 20))     # the earlier talk: not the wake word...
+    io.stt = FakeSTT("Hey Vyasa.")
+    await asyncio.sleep(0.05)                                 # ...so the queued burst is checked next
+    assert trig.done() and trig.result() == "wake"
+    task.cancel()
+
+
+async def test_no_chime_over_your_words():
+    import types
+    io = voice()
+    io.listening = types.SimpleNamespace(make_vad=lambda a=2: LoudVad(), boost_on=False)
+    io._pending = "write a poem for me"                       # "Hey Vyasa, write a poem for me" in one breath
+    await io.chime("wake")
+    assert io.speaker.played == []
+    io._pending, io._carry = None, [SPEECH] * 12              # went straight on talking after "Hey Vyasa"
+    await io.chime("wake")
+    assert io.speaker.played == []
+    io._carry = [QUIET] * 12                                  # waiting for the chime: it plays
+    await io.chime("wake")
+    assert io.speaker.played == [("wake", None)]
+
+
+@pytest.mark.parametrize("text, cut", [("Write a poem about", True), ("Set a timer for", True), ("Open", True),
+                                       ("Can you tell me", True), ("Write a poem for me.", False),
+                                       ("Play", False), ("What's the time?", False)])
+def test_cut_off_sentences_are_noticed(text, cut):
+    from vyasa.voice.io import dangling
+    assert dangling(text) is cut
+
+
+async def test_a_cut_off_sentence_waits_for_the_rest():
+    io = voice()
+    said = iter(["Write a poem about", "the monsoon in Kanpur."])
+
+    async def once(timeout=None, carry_on=False):
+        return next(said)
+
+    io._listen_once = once
+    assert await io.listen() == "Write a poem about the monsoon in Kanpur."
+
+
+async def test_vyasa_does_not_interrupt_itself_without_a_trained_model():
+    import threading
+    io = voice()
+    io.barge_enabled, io.barge_mode, io._cancel = True, "wake", threading.Event()
+    io.mode = "speak"
+    for _ in range(60):                                       # its own voice, heard back through the speakers
+        io._handle_frame(SPEECH)
+    assert not io._cancel.is_set()
+    io._on_ptt()                                              # the push-to-talk hotkey still stops it
+    assert io._cancel.is_set()

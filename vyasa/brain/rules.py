@@ -4,7 +4,8 @@ from __future__ import annotations
 import re
 from typing import Callable
 
-_PREFIX = re.compile(r"^(hey |ok |okay )?(vyasa|vyas|via sa)[,.]?\s*|^(please|could you|can you|would you)\s+")
+_PREFIX = re.compile(r"^(?:(?:hey|hi|hello|ok|okay)\W+)?(?:vyasa|vyaasa|vyas|viasa|via sa)\b\W*"
+                     r"|^(?:please|could you|can you|would you|will you)\s+")
 _SUFFIX = re.compile(r"\s*(please|for me|now|right now)$")
 
 WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
@@ -15,7 +16,7 @@ WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six":
 
 def normalize(text: str) -> str:
     t = text.lower().strip()
-    t = re.sub(r"[!?]", "", t).rstrip(".").strip()
+    t = re.sub(r"[!?]", "", t).rstrip(".,").strip()
     t = t.replace("%", " percent")
     for _ in range(3):
         t = _PREFIX.sub("", t).strip()
